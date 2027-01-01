@@ -1,0 +1,318 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { type Db, openPglite } from "@/db";
+import { championMasteries, entries, matches, playedMatches, postRequests, posts, profiles, riotAccounts, teamMembers, teamRequests, tournaments, user } from "@/db/schema";
+import { type RiotClient, liveClient } from "@/riot/client";
+import { fakeClient } from "./fake-riot";
+import { authorizeUrl, identify } from "@/riot/rso";
+import { syncStats } from "@/services/stats";
+import { UserError } from "@/lib/errors";
+import { deleteMember, limit, saveProfile, saveShowcase } from "@/services/members";
+import { answerRequest, createPost, requestJoin } from "@/services/posts";
+import { connect, linkVerified, unlink, verifyLink } from "@/services/riot-link";
+import { answerTeamRequest, archiveTeam, createTeam, removeMember, requestTeam } from "@/services/teams";
+import * as T from "@/services/tournaments";
+
+let db: Db, close: () => Promise<void>, n = 0;
+beforeAll(async () => { ({ db, close } = await openPglite()); });
+afterAll(() => close());
+const admin = { id: "", role: "admin" };
+const member = (id: string) => ({ id, role: "member" });
+async function person(linked = true) {
+  const id = `u${++n}`;
+  await db.insert(user).values({ id, name: id, email: `${id}@x.test` });
+  if (linked) await db.insert(riotAccounts).values({ userId: id, puuid: `p-${id}`, gameName: id, tagLine: "TR1", iconId: 1, level: 30 });
+  return id;
+}
+async function squad() {
+  const ids = await Promise.all(Array.from({ length: 5 }, () => person()));
+  const teamId = await createTeam(db, ids[0]!, { name: `Takım ${ids[0]}`, tag: `T${n}` });
+  await db.insert(teamMembers).values(ids.slice(1).map((userId) => ({ teamId, userId })));
+  return { teamId, captain: ids[0]!, ids };
+}
+async function tournament(format: "league" | "knockout" | "league_playoff", count: number, maxTeams = 10) {
+  const id = await T.createTournament(db, admin, { name: `Kupa ${++n}`, season: "Test", description: "", format, leagueBestOf: 1, playoffBestOf: 3, maxTeams, startsAt: new Date() });
+  const squads = [];
+  for (let i = 0; i < count; i++) {
+    const s = await squad();
+    await T.registerTeam(db, member(s.captain), id, s.teamId, s.ids);
+    squads.push(s);
+  }
+  return { id, squads };
+}
+const games = (id: string) => db.select().from(matches).where(eq(matches.tournamentId, id));
+beforeEach(async () => { admin.id ||= await person(); });
+
+describe("Riot bağlantısı", () => {
+  const live = (iconId: number) => liveClient("anahtar", (async (url: string) => {
+    const body = url.includes("/accounts/") ? { puuid: "gercek", gameName: "Ahri", tagLine: "TR1" }
+      : url.includes("/summoners/") ? { profileIconId: iconId, summonerLevel: 77 }
+      : url.includes("/entries/") ? [{ queueType: "RANKED_SOLO_5x5", tier: "GOLD", rank: "II", leaguePoints: 40, wins: 5, losses: 4 }]
+      : [{ championId: 103, championPoints: 9000, championLevel: 7, lastPlayTime: 1 }];
+    return new Response(JSON.stringify(body));
+  }) as unknown as typeof fetch);
+  const link = async (u: string) => (await db.select().from(riotAccounts).where(eq(riotAccounts.userId, u)))[0];
+  const challenge = async (u: string) => (await db.query.riotChallenges.findFirst({ where: (c, { eq }) => eq(c.userId, u) }))!;
+  it("Riot ID yazınca hemen bağlar, kanıtlanmamış sayar", async () => {
+    const a = await person(false);
+    expect(await connect(db, live(500), a, "Ahri#TR1")).toBe("linked");
+    expect(await link(a)).toMatchObject({ puuid: "gercek", level: 77, solo: { tier: "GOLD", division: "II" }, flex: null, verifiedAt: null });
+  });
+  it("anlaşmazlıkta simgeyi değiştiren alır, kanıtlı hesap bir daha devralınamaz", async () => {
+    const [owner] = await db.select().from(riotAccounts).where(eq(riotAccounts.puuid, "gercek"));
+    const b = await person(false), c = await person(false);
+    expect(await connect(db, live(500), b, "Ahri#TR1")).toBe("disputed");
+    expect(await link(b)).toBeUndefined();
+    expect((await challenge(b)).currentIconId).toBe(500);
+    await expect(verifyLink(db, live(500), b)).rejects.toThrow("Simge");
+    expect(await link(owner!.userId)).toBeDefined();
+    await verifyLink(db, live((await challenge(b)).iconId), b);
+    expect(await link(owner!.userId)).toBeUndefined();
+    expect((await link(b))!.verifiedAt).toBeInstanceOf(Date);
+    await expect(connect(db, live(500), c, "Ahri#TR1")).rejects.toThrow("doğrulanmış");
+    // Sahibi aynı hesabı yeniden yazarsa kanıtı kaybolmaz.
+    await connect(db, live(500), b, "Ahri#TR1");
+    expect((await link(b))!.verifiedAt).toBeInstanceOf(Date);
+  });
+  it("Riot girişi kodu hesaba çevirir, başkasının hesabını vermez", async () => {
+    const rso = { clientId: "id", clientSecret: "gizli", redirectUri: "https://site.test/riot/donus" };
+    expect(Object.fromEntries(new URL(authorizeUrl(rso, "s1")).searchParams)).toMatchObject({ client_id: "id", redirect_uri: rso.redirectUri, response_type: "code", state: "s1" });
+    const calls: [string, RequestInit][] = [];
+    const found = await identify(rso, "kod", (async (url: string, init: RequestInit) => {
+      calls.push([url, init]);
+      return new Response(JSON.stringify(url.endsWith("/token") ? { access_token: "jeton" } : { puuid: "rso", gameName: "Lux", tagLine: "TR1" }));
+    }) as unknown as typeof fetch);
+    expect(String(calls[0]![1].body)).toContain("grant_type=authorization_code&code=kod");
+    expect(calls[0]![1].headers).toEqual({ Authorization: `Basic ${btoa("id:gizli")}` });
+    expect(calls[1]![1].headers).toEqual({ Authorization: "Bearer jeton" });
+    const a = await person(false), b = await person(false);
+    await linkVerified(db, live(1), a, found);
+    await expect(linkVerified(db, live(1), b, found)).rejects.toThrow("doğrulanmış");
+    await expect(identify(rso, "x", (async () => new Response("", { status: 400 })) as unknown as typeof fetch)).rejects.toThrow("tamamlanamadı");
+  });
+  it("istenen simge hiçbir zaman mevcut simge olmaz", async () => {
+    const a = await person(false);
+    await db.update(riotAccounts).set({ verifiedAt: null }).where(eq(riotAccounts.puuid, "gercek"));
+    for (let i = 0; i < 29; i++) {
+      await connect(db, live(i), a, "Ahri#TR1");
+      expect((await challenge(a)).iconId).not.toBe(i);
+    }
+  });
+  it("bozuk Riot ID'yi ve Riot hatalarını anlaşılır mesajla reddeder", async () => {
+    await expect(connect(db, fakeClient(), admin.id, "etiketsiz")).rejects.toThrow("Ad#TR1");
+    const failing = liveClient("x", (async () => new Response("", { status: 404 })) as unknown as typeof fetch);
+    await expect(connect(db, failing, admin.id, "Yok#TR1")).rejects.toThrow("bulunamadı");
+  });
+});
+
+describe("istatistikler", () => {
+  const counts = async (u: string) => [(await db.select().from(championMasteries).where(eq(championMasteries.userId, u))).length, (await db.select().from(playedMatches).where(eq(playedMatches.userId, u))).length];
+  const expire = (u: string) => db.update(riotAccounts).set({ statsAt: new Date(0) }).where(eq(riotAccounts.userId, u));
+  it("aynı anda tek kez çeker, bilinen maçı yeniden sormaz, bağlantı kalkınca siler", async () => {
+    const a = await person(), asked: string[] = [], demo = fakeClient();
+    const client: RiotClient = { ...demo, match: (id, p) => { asked.push(id); return demo.match(id, p); } };
+    expect((await Promise.all([syncStats(db, client, a), syncStats(db, client, a)])).sort()).toEqual([false, true]);
+    expect(await counts(a)).toEqual([24, 20]);
+    await expire(a);
+    expect(await syncStats(db, client, a)).toBe(true);
+    expect(asked).toHaveLength(20);
+    await unlink(db, a);
+    expect(await counts(a)).toEqual([0, 0]);
+  });
+  it("Riot sınırında aldığını saklar, sonra kaldığı yerden sürer", async () => {
+    const a = await person(), demo = fakeClient();
+    let left = 7;
+    const limited: RiotClient = { ...demo, match: async (id, p) => { if (left-- <= 0) throw new UserError("sınır"); return demo.match(id, p); } };
+    expect(await syncStats(db, limited, a)).toBe(false);
+    expect((await counts(a))[1]).toBe(5);
+    await expire(a);
+    await syncStats(db, demo, a);
+    expect((await counts(a))[1]).toBe(20);
+  });
+  it("özel oyunu, Arena'yı ve baştan alınan maçı saymaz", async () => {
+    const game = (info: object, player: object = {}) => liveClient("x", (async () => new Response(JSON.stringify({ info: { queueId: 420, gameMode: "CLASSIC", gameDuration: 1800, gameStartTimestamp: 1, ...info,
+      participants: [{ puuid: "p", championId: 33, win: true, kills: 1, deaths: 2, assists: 3, totalMinionsKilled: 10, neutralMinionsKilled: 90, teamPosition: "JUNGLE", gameEndedInEarlySurrender: false, ...player }] } }))) as unknown as typeof fetch).match("TR1_1", "p");
+    expect(await game({})).toMatchObject({ championId: 33, role: "jungle", cs: 100, win: true });
+    expect(await game({ queueId: 0 })).toBeNull();
+    expect(await game({ gameMode: "CHERRY" })).toBeNull();
+    expect(await game({}, { gameEndedInEarlySurrender: true })).toBeNull();
+  });
+});
+
+describe("ilanlar", () => {
+  const input = { mode: "solo" as const, roles: ["mid" as const], slots: 1, hours: 3, note: "" };
+  it("yer dolunca ilan kapanır, yalnızca sahibi yanıtlar", async () => {
+    const [owner, a, b] = [await person(), await person(), await person()];
+    await createPost(db, owner, input);
+    const [post] = await db.select().from(posts).where(eq(posts.userId, owner));
+    await requestJoin(db, a, post!.id, "mid", "");
+    await requestJoin(db, b, post!.id, "mid", "");
+    await expect(requestJoin(db, a, post!.id, "mid", "")).rejects.toThrow("zaten");
+    await expect(requestJoin(db, owner, post!.id, "mid", "")).rejects.toThrow("Kendi");
+    const reqs = await db.select().from(postRequests).where(eq(postRequests.postId, post!.id));
+    await expect(answerRequest(db, a, reqs[0]!.id, true)).rejects.toThrow("ilan sahibi");
+    await answerRequest(db, owner, reqs[0]!.id, true);
+    await expect(answerRequest(db, owner, reqs[1]!.id, true)).rejects.toThrow("doldu");
+    expect((await db.select().from(posts).where(eq(posts.id, post!.id)))[0]!.closed).toBe(true);
+  });
+  it("moda göre kişi sınırı ve Riot bağlantısı ister", async () => {
+    await expect(createPost(db, await person(), { ...input, slots: 2 })).rejects.toThrow("en fazla 1");
+    await expect(createPost(db, await person(false), input)).rejects.toThrow("Riot hesabını");
+  });
+});
+
+describe("takıma katılma", () => {
+  const roster = async (teamId: string) => (await db.select().from(teamMembers).where(eq(teamMembers.teamId, teamId))).map((m) => m.userId);
+  const request = async (userId: string) => (await db.select().from(teamRequests).where(eq(teamRequests.userId, userId)))[0];
+  it("istek tek başına takıma sokmaz, yalnızca kaptan onaylar", async () => {
+    const s = await squad(), a = await person();
+    await requestTeam(db, a, s.teamId);
+    expect(await roster(s.teamId)).not.toContain(a);
+    await expect(requestTeam(db, a, s.teamId)).rejects.toThrow("zaten istek");
+    const id = (await request(a))!.id;
+    for (const other of [a, s.ids[1]!]) await expect(answerTeamRequest(db, other, id, true)).rejects.toThrow("kaptanı");
+    await answerTeamRequest(db, s.captain, id, true);
+    expect(await roster(s.teamId)).toContain(a);
+    await expect(answerTeamRequest(db, s.captain, id, true)).rejects.toThrow("artık yok");
+    await expect(requestTeam(db, a, s.teamId)).rejects.toThrow("Zaten bu takımdasın");
+  });
+  it("reddedilen üye bir gün bekler", async () => {
+    const s = await squad(), a = await person();
+    await requestTeam(db, a, s.teamId);
+    await answerTeamRequest(db, s.captain, (await request(a))!.id, false);
+    await expect(requestTeam(db, a, s.teamId)).rejects.toThrow("Bir gün sonra");
+    await db.update(teamRequests).set({ changedAt: new Date(Date.now() - 25 * 3_600_000) }).where(eq(teamRequests.userId, a));
+    await requestTeam(db, a, s.teamId);
+    expect((await request(a))!.status).toBe("pending");
+  });
+  it("LoL hesabı ister, dolu takımda onayı durdurur, kapanan takımın isteklerini siler", async () => {
+    const s = await squad(), a = await person();
+    await expect(requestTeam(db, await person(false), s.teamId)).rejects.toThrow("LoL hesabını");
+    await requestTeam(db, a, s.teamId);
+    const extra = await Promise.all(Array.from({ length: 5 }, () => person()));
+    await db.insert(teamMembers).values(extra.map((userId) => ({ teamId: s.teamId, userId })));
+    await expect(answerTeamRequest(db, s.captain, (await request(a))!.id, true)).rejects.toThrow("dolu");
+    await archiveTeam(db, s.captain, s.teamId);
+    expect(await request(a)).toBeUndefined();
+  });
+});
+
+describe("kayıt", () => {
+  it("kaptan olmayanı, eksik kadroyu, bağsız oyuncuyu ve çift kaydı reddeder", async () => {
+    const { id, squads: [first] } = await tournament("league", 1);
+    const s = await squad();
+    await expect(T.registerTeam(db, member(s.ids[1]!), id, s.teamId, s.ids)).rejects.toThrow("kaptanı");
+    await expect(T.registerTeam(db, member(s.captain), id, s.teamId, s.ids.slice(1))).rejects.toThrow("5 ila 7");
+    await expect(T.registerTeam(db, member(s.captain), id, s.teamId, [...s.ids.slice(1), first!.ids[1]!])).rejects.toThrow("takımda olmalı");
+    await db.insert(teamMembers).values({ teamId: s.teamId, userId: first!.ids[1]! });
+    await expect(T.registerTeam(db, member(s.captain), id, s.teamId, [...s.ids.slice(1), first!.ids[1]!])).rejects.toThrow("başka bir takımda");
+    // Başarısız kayıt geride yarım kayıt bırakmaz.
+    expect(await db.select().from(entries).where(eq(entries.tournamentId, id))).toHaveLength(1);
+  });
+  it("20 oyuncudan azıyla ve yönetici olmadan başlamaz", async () => {
+    const { id, squads } = await tournament("league", 3);
+    await expect(T.startTournament(db, admin, id)).rejects.toThrow("en az 4 takım");
+    await expect(T.startTournament(db, member(squads[0]!.captain), id)).rejects.toThrow("yönetici");
+  });
+  it("turnuvadaki oyuncu hesabını silemez; kaptan takımdan ayrılamaz", async () => {
+    const { squads: [s] } = await tournament("league", 1);
+    await expect(deleteMember(db, s!.ids[1]!)).rejects.toThrow("kadrosundasın");
+    await expect(removeMember(db, s!.captain, s!.teamId, s!.captain)).rejects.toThrow("devret");
+    await expect(removeMember(db, s!.ids[2]!, s!.teamId, s!.ids[1]!)).rejects.toThrow("kaptanı");
+  });
+});
+
+describe("turnuva akışı", () => {
+  it("lig + playoff baştan sona oynanır ve puanlar yazılır", async () => {
+    const { id } = await tournament("league_playoff", 5);
+    await T.startTournament(db, admin, id);
+    expect(await games(id)).toHaveLength(10);
+    await expect(T.advanceTournament(db, admin, id)).rejects.toThrow("bütün maçlar");
+    for (const m of await games(id)) await T.resolveMatch(db, admin, m.id, 1, 0);
+    await T.advanceTournament(db, admin, id);
+    const playoff = async () => (await games(id)).filter((m) => m.stage === "playoff");
+    expect(await playoff()).toHaveLength(3);
+    for (const round of [1, 2]) for (const m of (await playoff()).filter((x) => x.round === round)) await T.resolveMatch(db, admin, m.id, 2, 1);
+    await T.advanceTournament(db, admin, id);
+    const done = await db.select().from(entries).where(eq(entries.tournamentId, id));
+    expect(done.map((e) => e.placement).sort()).toEqual([1, 2, 3, 3, 5]);
+    expect(done.map((e) => e.points).sort((a, b) => b - a)).toEqual([100, 70, 45, 45, 25]);
+    expect((await db.select().from(tournaments).where(eq(tournaments.id, id)))[0]!.status).toBe("finished");
+  });
+  it("sonuç rakip kaptanın onayıyla kesinleşir, itiraz yöneticiye gider", async () => {
+    const { id, squads } = await tournament("knockout", 4);
+    await T.startTournament(db, admin, id);
+    const list = await db.select().from(entries).where(eq(entries.tournamentId, id));
+    const captain = (entryId: string | null) => member(squads.find((s) => s.teamId === list.find((e) => e.id === entryId)!.teamId)!.captain);
+    const [m1, m2] = (await games(id)).filter((m) => m.round === 1);
+    await expect(T.reportMatch(db, captain(m2!.homeId), m1!.id, 2, 0)).rejects.toThrow("iki takımın");
+    await expect(T.reportMatch(db, captain(m1!.homeId), m1!.id, 1, 0)).rejects.toThrow("Skor");
+    await T.reportMatch(db, captain(m1!.homeId), m1!.id, 2, 0);
+    await expect(T.answerReport(db, captain(m1!.homeId), m1!.id, true)).rejects.toThrow("rakip");
+    await T.answerReport(db, captain(m1!.awayId), m1!.id, true);
+    await T.reportMatch(db, captain(m2!.homeId), m2!.id, 2, 1);
+    await T.answerReport(db, captain(m2!.awayId), m2!.id, false);
+    await T.resolveMatch(db, admin, m2!.id, 0, 2);
+    const final = (await games(id)).find((m) => m.round === 2)!;
+    expect(final.status).toBe("ready");
+    expect([final.homeId, final.awayId].sort()).toEqual([m1!.homeId, m2!.awayId].sort());
+    await T.reportMatch(db, captain(final.homeId), final.id, 2, 0);
+    await expect(T.resolveMatch(db, admin, m1!.id, 0, 2)).rejects.toThrow("Sonraki maçın");
+  });
+  it("aynı anda tek maç canlıdır, yorumcu açar, sonuç kesinleşince kapanır", async () => {
+    const { id, squads } = await tournament("league", 4), caster = await person(false);
+    await T.startTournament(db, admin, id);
+    const [a, b] = await games(id), live = async () => (await games(id)).filter((m) => m.live).map((m) => m.id);
+    await expect(T.setLive(db, member(caster), a!.id, true)).rejects.toThrow("yorumcu");
+    await expect(T.setBroadcast(db, member(caster), id, "keremduz", caster)).rejects.toThrow("yönetici");
+    await expect(T.setBroadcast(db, admin, id, "https://kotu.site/keremduz", null)).rejects.toThrow("kick.com/kanal");
+    await T.setBroadcast(db, admin, id, "https://kick.com/KeremDuz", caster);
+    expect((await db.select().from(tournaments).where(eq(tournaments.id, id)))[0]).toMatchObject({ kickChannel: "keremduz", casterId: caster });
+    await T.setLive(db, member(caster), a!.id, true);
+    await T.setLive(db, member(caster), b!.id, true);
+    expect(await live()).toEqual([b!.id]);
+    await expect(T.setLive(db, member(squads[0]!.captain), b!.id, false)).rejects.toThrow("yorumcu");
+    await T.resolveMatch(db, admin, b!.id, 1, 0);
+    expect(await live()).toEqual([]);
+    await expect(T.setLive(db, admin, b!.id, true)).rejects.toThrow("alınamaz");
+    await T.setLive(db, admin, a!.id, true);
+    await T.setBroadcast(db, admin, id, "", null);
+    expect(await live()).toEqual([]);
+    await expect(T.setLive(db, admin, a!.id, true)).rejects.toThrow("Kick kanalını");
+  });
+  it("6 takımlı elemede bay geçenlerle tamamlanır", async () => {
+    const { id } = await tournament("knockout", 6, 16);
+    await T.startTournament(db, admin, id);
+    for (const round of [1, 2, 3]) for (const m of (await games(id)).filter((x) => x.round === round && x.status === "ready")) await T.resolveMatch(db, admin, m.id, 2, 0);
+    await T.advanceTournament(db, admin, id);
+    expect((await db.select().from(entries).where(eq(entries.tournamentId, id))).map((e) => e.placement).sort()).toEqual([1, 2, 3, 3, 5, 5]);
+  });
+});
+
+it("vitrin yalnızca var olan kostümü kabul eder, profil kaydı onu bozmaz, kapatılabilir", async () => {
+  const a = await person(), skins = [{ num: 0 }, { num: 8 }];
+  const read = async () => (await db.select().from(profiles).where(eq(profiles.userId, a)))[0];
+  await saveShowcase(db, a, 33, 8, skins);
+  await expect(saveShowcase(db, a, 33, 9, skins)).rejects.toThrow("bulunamadı");
+  await expect(saveShowcase(db, a, 33, NaN, skins)).rejects.toThrow("bulunamadı");
+  await saveProfile(db, a, { primaryRole: "jungle", secondaryRole: "fill", bio: "", visible: true, lookingForTeam: false });
+  expect(await read()).toMatchObject({ showcaseChampion: 33, showcaseSkin: 8, primaryRole: "jungle" });
+  await saveShowcase(db, a, null, 0, []);
+  expect(await read()).toMatchObject({ showcaseChampion: null, showcaseSkin: 0, primaryRole: "jungle" });
+});
+
+it("deneme sınırı pencere dolunca sıfırlanır", async () => {
+  await limit(db, "k", 2, 300);
+  await limit(db, "k", 2, 300);
+  await expect(limit(db, "k", 2, 300)).rejects.toThrow("Çok fazla");
+  await new Promise((r) => setTimeout(r, 350));
+  await limit(db, "k", 2, 300);
+});
+
+it("örnek veri geçerli aralıkta kalır", async () => {
+  for (let i = 0; i < 200; i++) {
+    const { solo } = await fakeClient().snapshot(`demo|oyuncu${i}|TR1`);
+    expect(solo!.lp).toBeGreaterThanOrEqual(0);
+    expect(solo!.tier && solo!.division && solo!.wins > 0 && solo!.losses > 0).toBeTruthy();
+  }
+});

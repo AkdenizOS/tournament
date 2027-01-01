@@ -1,0 +1,35 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requestTeam, teamAction } from "@/actions";
+import { ActionForm } from "@/components/action-form";
+import { TeamRequests } from "@/components/team-requests";
+import { Empty, PageHead, PlayerCard, mainChampion } from "@/components/ui";
+import { getDb } from "@/db";
+import { getPerson, getTeam, incomingTeamRequests, sentTeamRequests } from "@/db/queries";
+import { STATUSES, label } from "@/domain/options";
+import { getUser } from "@/lib/auth";
+
+export const metadata: Metadata = { title: "Takım" };
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  const db = await getDb(), user = await getUser(), team = await getTeam(db, (await params).id);
+  if (!team) notFound();
+  const captain = !!user && team.captainId === user.id && !team.archived, member = team.members.some((m) => m.id === user?.id);
+  const hidden = { teamId: team.id }, lead = team.members.find((m) => m.id === team.captainId), champion = user ? await mainChampion(lead?.riot, lead?.profile) : null;
+  const [incoming, sent, me] = await Promise.all([captain ? incomingTeamRequests(db, user.id).then((all) => all.filter((r) => r.teamId === team.id)) : [], user ? sentTeamRequests(db, user.id) : undefined, user ? getPerson(db, user.id) : undefined]);
+  const status = sent?.get(team.id);
+  const others = team.members.filter((m) => m.id !== user?.id);
+  return <><PageHead title={team.name} art={champion ?? { id: "Garen" }}>{team.archived ? "Bu takım kapatıldı." : `${team.tag}, ${team.members.length} üye`}</PageHead><div className="wrap">
+    {incoming.length > 0 && <div style={{ marginBottom: 48 }}><TeamRequests items={incoming} /></div>}
+    {!team.archived && <section><h2 style={{ marginBottom: 20 }}>Kadro</h2>{user ? <div className="players">{team.members.map((m) => <PlayerCard key={m.id} name={m.name} riot={m.riot} profile={m.profile && { ...m.profile, lookingForTeam: false }} note={m.id === team.captainId ? "Kaptan" : undefined} href={m.profile?.visible ? `/oyuncular/${m.id}` : undefined} />)}</div>
+      : <Empty title="Kadroyu üyeler görür"><Link href="/giris">Giriş yap</Link>.</Empty>}</section>}
+    <div className="section split"><section><h2 style={{ marginBottom: 12 }}>Turnuvalar</h2>{team.history.length ? <ul className="list">{team.history.map((h) => <li key={h.id}><Link href={`/turnuvalar/${h.id}`}>{h.name}</Link><span>{h.placement ? <>{h.placement}. sıra, <b className="pts">{h.points}</b> puan</> : label(STATUSES, h.status)}</span></li>)}</ul> : <p>Henüz bir turnuvaya girmedi. <Link href="/turnuvalar">Turnuvalar</Link></p>}</section>
+      <aside className="stack">{captain && <section className="panel"><h2>Takımı yönet</h2>
+        {others.length > 0 && <details><summary>Kadroyu düzenle</summary><ActionForm action={teamAction} hidden={hidden} confirm="Bu değişiklik hemen uygulanır. Devam edilsin mi?"><label>Oyuncu<select name="memberId">{others.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label><div className="row"><button className="button" name="do" value="transfer">Kaptan yap</button><button className="button danger" name="do" value="remove">Takımdan çıkar</button></div></ActionForm></details>}
+        <ActionForm action={teamAction} hidden={{ ...hidden, do: "archive" }} submit="Takımı kapat" tone="danger" confirm="Takım kalıcı olarak kapatılsın mı?" /></section>}
+      {user && !member && !team.archived && <section className="panel"><h2>Takıma katıl</h2>{!me?.riot ? <p>Önce <Link href="/profil">LoL hesabını bağla</Link>.</p>
+        : status === "pending" ? <><p>İsteğin kaptanda, onay bekliyor.</p><ActionForm action={requestTeam} hidden={{ ...hidden, do: "cancel" }} submit="İsteği geri çek" tone="plain" /></>
+        : status === "declined" ? <p>Kaptan isteğini kabul etmedi.</p>
+        : <><p>Kaptan onaylayınca kadroya girersin.</p><ActionForm action={requestTeam} hidden={hidden} submit="Katılma isteği gönder" /></>}</section>}
+      {member && !captain && <ActionForm action={teamAction} hidden={{ ...hidden, do: "leave" }} submit="Takımdan ayrıl" tone="danger" confirm="Takımdan ayrılmak istiyor musun?" />}</aside></div></div></>;
+}

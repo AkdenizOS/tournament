@@ -1,0 +1,19 @@
+# AkdenizOS Turnuva
+
+Next.js App Router + Drizzle + Better Auth. Kurulum: `npm ci`. Yerelde gömülü Postgres kullanır; giriş için Google, LoL bağlamak için Riot anahtarı gerekir. Ayrıntı README'de.
+
+- Bitirmeden: `npm run typecheck`, `npm test`, `npm run build`.
+- Arayüz metinleri Türkçe, kısa ve "sen" diliyle.
+- Turnuva kuralları `src/domain/tournament.ts` içinde saf fonksiyon olarak kalır. Kural değişirse `/kurallar` sayfasını ve testi de güncelle.
+- Yetki kontrolü `src/services` içinde yapılır; arayüzde düğmeyi gizlemek yetmez. Yeni servis kuralı `tests/services.test.ts` ile gelir.
+- `src/db/schema.ts` değişince `npm run db:generate`. Birleştirilmiş migration dosyasını düzenleme.
+- MMR/ELO ekleme, 20 oyuncu alt sınırını kaldırma: Riot politikası (README'deki tablo).
+- Tasarım: LoL yükleme ekranı. Değerler `src/app/globals.css` başındaki değişkenlerde. Turkuaz yalnızca "boş yer / açık / canlı" için, mavi ve kırmızı yalnızca maç tarafları için. Başlık yazısı rakam için kullanılmaz. Riot/LoL logosu ve Beaufort yazı tipi ekleme (lisans).
+- Hareket her zaman açık (proje sahibinin kararı) ama hafif: yalnızca `transform` ve `opacity`. Büyük görsel, gölge, filtre veya onlarca öğe canlandırma. Sürekli dönen animasyon ekleme; tek istisna `.lane`, ekrandan çıkınca durur.
+- Tek giriş yolu Google. Sayfalar `getUser`/`requireUser` kullanır: kodu yazmamış kişi (`approved` kapalı) üye değildir. `getVisitor` yalnızca `/giris` ve `/katil` için.
+- Riot hesabı beyanla bağlanır (`verifiedAt` boş). Kanıt (simge veya RSO) yalnızca anlaşmazlıkta istenir ve kanıtsız bağı geçersiz kılar. Kanıtlı bağ devralınamaz.
+- Takıma yalnızca kaptan onayıyla girilir; kod veya bağlantıyla doğrudan katılma ekleme.
+- Siteye örnek veya uydurma veri ekleme. Riot taklidi yalnızca `tests/fake-riot.ts` içinde.
+- `main` dalına push gerçek siteyi günceller ve migration çalıştırır.
+- Oyuncu verisi girişsiz sayfalara konmaz.
+- Gizli bilgi commit etme; repo herkese açık.

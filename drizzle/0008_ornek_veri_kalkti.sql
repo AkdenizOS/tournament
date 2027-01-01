@@ -1,0 +1,1 @@
+ALTER TABLE "riot_accounts" DROP COLUMN "source";
