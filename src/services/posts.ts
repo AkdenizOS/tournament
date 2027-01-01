@@ -1,7 +1,7 @@
 import { and, count, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
-import { postRequests, posts, riotAccounts, teamMembers, teamRequests, teams } from "@/db/schema";
+import { postRequests, posts, riotAccounts, teamInvites, teamMembers, teamRequests, teams } from "@/db/schema";
 import { MAX_SLOTS, MODES, ROLES } from "@/domain/options";
 import { UserError } from "@/lib/errors";
 import { MAX_MEMBERS, ownTeam } from "./teams";
@@ -70,6 +70,7 @@ export async function answerRequest(db: Db, userId: string, requestId: string, a
       if (members.length >= MAX_MEMBERS) throw new UserError("Takım dolu.");
       await tx.insert(teamMembers).values({ teamId: team.id, userId: request.userId }).onConflictDoNothing();
       await tx.delete(teamRequests).where(and(eq(teamRequests.teamId, team.id), eq(teamRequests.userId, request.userId)));
+      await tx.delete(teamInvites).where(and(eq(teamInvites.teamId, team.id), eq(teamInvites.userId, request.userId)));
     }
     await tx.update(postRequests).set({ status: accept ? "accepted" : "declined" }).where(eq(postRequests.id, requestId));
     if (accept && taken!.n + 1 >= post.slots) await tx.update(posts).set({ closed: true }).where(eq(posts.id, post.id));

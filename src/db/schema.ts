@@ -169,6 +169,14 @@ export const teamRequests = pgTable("team_requests", {
   status: text("status").$type<"pending" | "declined">().notNull().default("pending"),
   changedAt: at("changed_at").notNull().defaultNow(),
 }, (t) => [unique().on(t.teamId, t.userId), index().on(t.userId)]);
+/** Kaptanın siteden çağırdığı oyuncular. Kabul edilen davet silinir, üye team_members'a geçer. */
+export const teamInvites = pgTable("team_invites", {
+  id: id(),
+  teamId: text("team_id").notNull().references(() => teams.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  status: text("status").$type<"pending" | "declined">().notNull().default("pending"),
+  changedAt: at("changed_at").notNull().defaultNow(),
+}, (t) => [unique().on(t.teamId, t.userId), index().on(t.userId)]);
 
 // --- Turnuvalar ---
 export type TournamentStatus = "registration" | "playoff" | "finished" | "cancelled";

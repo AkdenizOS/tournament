@@ -6,6 +6,7 @@ import { z } from "zod";
 import { type Db, getDb } from "@/db";
 import { getAuth, getVisitor, requireUser } from "@/lib/auth";
 import { UserError } from "@/lib/errors";
+import { inviteId, keepInvite, readInvite } from "@/lib/invite";
 import { championSkins, riotAssets } from "@/riot/assets";
 import { getRiotClient } from "@/riot/client";
 import { getRso } from "@/riot/rso";
@@ -45,7 +46,8 @@ async function run(work: (db: Db, user: User) => Promise<string>) {
 
 // --- Oturum ---
 const displayName = z.string().trim().min(2, "Adın en az 2 karakter olmalı.").max(40);
-export async function signInGoogle() {
+export async function signInGoogle(form: FormData) {
+  await keepInvite(inviteId(form.get("davet")));
   const { url } = await (await getAuth()).api.signInSocial({ body: { provider: "google", callbackURL: "/giris", errorCallbackURL: "/giris" }, headers: await headers() });
   redirect(url!);
 }
@@ -59,7 +61,9 @@ export async function joinCommunity(_: FormState, form: FormData): Promise<FormS
     return "";
   });
   if (result.error) return result;
-  redirect("/profil");
+  const invite = inviteId(form.get("davet")) ?? await readInvite();
+  await keepInvite(null);
+  redirect(invite ? `/davet/${invite}` : "/profil");
 }
 /** Ad adımından vazgeçen kişinin kaydı tutulmaz. */
 export async function abandon() {
@@ -195,6 +199,18 @@ export async function requestTeam(_: FormState, form: FormData) {
 export async function answerTeamRequest(_: FormState, form: FormData) {
   const accept = text(form, "answer") === "yes";
   return run(async (db, user) => { await teams.answerTeamRequest(db, user.id, text(form, "requestId"), accept); return accept ? "Takıma alındı." : "İstek reddedildi."; });
+}
+export async function inviteAction(_: FormState, form: FormData) {
+  const teamId = text(form, "teamId"), memberId = text(form, "memberId");
+  return run(async (db, user) => {
+    switch (text(form, "do")) {
+      case "send": await members.limit(db, `takim-davet:${user.id}`, 30, 3_600_000); await teams.inviteMember(db, user.id, teamId, memberId); return "Davet gönderildi.";
+      case "cancel": await teams.cancelInvite(db, user.id, teamId, memberId); return "Davet geri çekildi.";
+      case "accept": await teams.answerInvite(db, user.id, teamId, true); return "Takıma katıldın.";
+      case "decline": await teams.answerInvite(db, user.id, teamId, false); return "Daveti reddettin.";
+      default: throw new UserError("Bilinmeyen işlem.");
+    }
+  });
 }
 export async function teamAction(_: FormState, form: FormData) {
   const teamId = text(form, "teamId"), memberId = text(form, "memberId");

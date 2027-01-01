@@ -1,9 +1,9 @@
 import "server-only";
-import { and, asc, count, desc, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import { RETRY_MS } from "@/services/teams";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db } from ".";
-import { championMasteries, entries, entryPlayers, matches, playedMatches, postRequests, posts, profiles, riotAccounts, teamMembers, teamRequests, teams, tournaments, user } from "./schema";
+import { championMasteries, entries, entryPlayers, matches, playedMatches, postRequests, posts, profiles, riotAccounts, teamInvites, teamMembers, teamRequests, teams, tournaments, user } from "./schema";
 
 /** Profil sayfası: bütün ustalıklar, son 20 maç ve ilk beş şampiyonda topluluk sırası. */
 export async function playerStats(db: Db, userId: string) {
@@ -84,7 +84,34 @@ export async function incomingTeamRequests(db: Db, captainId: string) {
     .leftJoin(riotAccounts, eq(riotAccounts.userId, user.id)).leftJoin(profiles, eq(profiles.userId, user.id))
     .where(and(eq(teams.captainId, captainId), eq(teams.archived, false), eq(teamRequests.status, "pending"))).orderBy(asc(teamRequests.changedAt));
 }
-export async function countTeamRequests(db: Db, captainId: string) {
+/** Üyeye gelen ve yanıt bekleyen takım davetleri. */
+export async function myInvites(db: Db, userId: string) {
+  return db.select({ teamId: teams.id, team: teams.name, tag: teams.tag, captain: user.name }).from(teamInvites)
+    .innerJoin(teams, and(eq(teams.id, teamInvites.teamId), eq(teams.archived, false))).leftJoin(user, eq(user.id, teams.captainId))
+    .where(and(eq(teamInvites.userId, userId), eq(teamInvites.status, "pending"))).orderBy(asc(teamInvites.changedAt));
+}
+/** Takımın yanıt bekleyen davetleri; yalnızca kaptana gösterilir. */
+export async function sentInvites(db: Db, teamId: string) {
+  return db.select({ id: user.id, name: user.name }).from(teamInvites).innerJoin(user, eq(user.id, teamInvites.userId))
+    .where(and(eq(teamInvites.teamId, teamId), eq(teamInvites.status, "pending"))).orderBy(asc(teamInvites.changedAt));
+}
+/** Kaptanın davet edebileceği oyuncular: listede görünen, takımda olmayan, isteği veya yeni daveti bulunmayan. */
+export async function invitable(db: Db, teamId: string) {
+  const recent = new Date(Date.now() - RETRY_MS);
+  return db.select({ id: user.id, name: user.name, gameName: riotAccounts.gameName, tagLine: riotAccounts.tagLine, solo: riotAccounts.solo }).from(user)
+    .innerJoin(riotAccounts, eq(riotAccounts.userId, user.id)).innerJoin(profiles, eq(profiles.userId, user.id))
+    .where(and(eq(user.approved, true), eq(profiles.visible, true),
+      notInArray(user.id, db.select({ id: teamMembers.userId }).from(teamMembers).where(eq(teamMembers.teamId, teamId))),
+      notInArray(user.id, db.select({ id: teamRequests.userId }).from(teamRequests).where(and(eq(teamRequests.teamId, teamId), eq(teamRequests.status, "pending")))),
+      notInArray(user.id, db.select({ id: teamInvites.userId }).from(teamInvites).where(and(eq(teamInvites.teamId, teamId), or(eq(teamInvites.status, "pending"), gt(teamInvites.changedAt, recent)))))))
+    .orderBy(desc(profiles.lookingForTeam), asc(user.name)).limit(500);
+}
+/** Takımlar sekmesindeki sayı: kaptana gelen istekler ve üyeye gelen davetler. */
+export async function countWaiting(db: Db, userId: string) {
+  const [requests, invites] = await Promise.all([countTeamRequests(db, userId), myInvites(db, userId)]);
+  return requests + invites.length;
+}
+async function countTeamRequests(db: Db, captainId: string) {
   const [row] = await db.select({ n: count() }).from(teamRequests).innerJoin(teams, eq(teams.id, teamRequests.teamId))
     .where(and(eq(teams.captainId, captainId), eq(teams.archived, false), eq(teamRequests.status, "pending")));
   return row!.n;

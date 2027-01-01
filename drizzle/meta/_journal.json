@@ -92,6 +92,13 @@
       "when": 1798804786854,
       "tag": "0012_esnek_turnuva",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798811970809,
+      "tag": "0013_takim_daveti",
+      "breakpoints": true
     }
   ]
 }

@@ -1,10 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { plain } from "@/lib/plain";
 
 type Item = { id: string; name: string; style: React.CSSProperties };
-/** "Kog'Maw" için "kogmaw", "Jarvan IV" için "jarvan" yeter; ı ve i ayrımı aranmaz. */
-const plain = (text: string) => text.toLocaleLowerCase("tr").replace(/ı/g, "i").normalize("NFD").replace(/[^a-z0-9]/g, "");
 
 export function ChampionSearch({ items, selected }: { items: Item[]; selected: string }) {
   const [query, setQuery] = useState(""), found = items.filter((i) => plain(i.name).includes(plain(query)));

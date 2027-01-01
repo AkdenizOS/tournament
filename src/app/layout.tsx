@@ -9,7 +9,7 @@ import { Intro } from "@/components/intro";
 import { PageTransition, Tilt } from "@/components/motion";
 import { Nav } from "@/components/nav";
 import { getDb } from "@/db";
-import { countTeamRequests, getPerson, liveMatch } from "@/db/queries";
+import { countWaiting, getPerson, liveMatch } from "@/db/queries";
 import { getUser } from "@/lib/auth";
 import "./globals.css";
 
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 export default async function Layout({ children }: { children: React.ReactNode }) {
   preconnect("https://ddragon.leagueoflegends.com");
   const user = await getUser(), db = await getDb();
-  const [live, waiting, me] = await Promise.all([liveMatch(db), user ? countTeamRequests(db, user.id) : 0, user ? getPerson(db, user.id) : undefined]);
+  const [live, waiting, me] = await Promise.all([liveMatch(db), user ? countWaiting(db, user.id) : 0, user ? getPerson(db, user.id) : undefined]);
   return (
     <html lang="tr" suppressHydrationWarning>
       <body>
@@ -35,7 +35,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         <a className="skip" href="#icerik">İçeriğe geç</a>
         <header className="top"><div className="wrap">
           <Link href="/" className="brand"><span aria-hidden />AkdenizOS <b>LoL</b></Link>
-          <Nav teamRequests={waiting} live={!!live} />
+          <Nav waiting={waiting} live={!!live} />
           {live && <Link href={`/turnuvalar/${live.tournamentId}`} className="live-tag on-air">Canlı</Link>}
           <div className="who">{user ? <Link href={`/oyuncular/${user.id}`}><Face championId={me?.riot && (me.profile?.showcaseChampion ?? me.riot.masteries[0]?.championId)} name={user.name} /><span>{user.name}</span></Link> : <Link href="/giris" className="button primary compact">Giriş yap</Link>}</div>
         </div></header>

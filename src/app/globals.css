@@ -231,6 +231,7 @@ a.team-flag:hover { --edge: var(--cream); } a.team-flag.open:hover { --edge: var
 @media (min-width: 700px) { .composer .seats { grid-template-columns: 1.45fr repeat(6, 1fr); } .composer .seats .slot { height: 236px; --v: 20px; } .composer .seats .slot:first-child { display: block; height: 300px; } }
 @media (min-width: 1100px) { .composer .bare { grid-template-columns: minmax(0, 1fr) 380px; } .composer .seats .slot { height: 316px; } .composer .seats .slot:first-child { height: 388px; } }
 .requests { order: 0; }
+.invite { scroll-margin-top: 80px; } .invite-ways { display: grid; gap: 36px 56px; margin-top: 20px; } .invite-ways > div { min-width: 0; } .invite-ways > div > * + * { margin-top: 14px; } .invite-ways h3 { font-size: 20px; } .invite-ways .waiting { margin-top: 28px; } .share input[readonly] { margin-top: 14px; color: var(--muted); } @media (min-width: 900px) { .invite-ways { grid-template-columns: 1fr 1fr; } }
 .tag { padding: 2px 9px; background: #2a2413; border: 1px solid var(--gold-dim); color: var(--gold); font-weight: 650; font-size: 14px; } .join-hint { margin-top: 12px; font-size: 15px; }
 .lobby h3 a { text-decoration: none; color: var(--cream); } .lobby h3 a:hover { color: var(--gold); }
 /* Takım kartı ve takım kurucu: beş koridorluk kadro */

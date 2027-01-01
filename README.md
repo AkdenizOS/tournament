@@ -5,7 +5,7 @@ Akdeniz Üniversitesi'nin League of Legends oyuncuları için oyun arkadaşı bu
 - **Riot bağlantısı:** üye Riot ID'sini yazar, hesap hemen bağlanır. Aynı hesabı iki üye isterse gerçek sahibi profil simgesini değiştirerek alır. Riot onayı gelince aynı yerde "Riot ile bağla" çıkar.
 - **Oyuncu kartları:** vitrinde seçilen şampiyon ve kostüm (seçilmediyse en çok oynanan), resmi derece ve roller. Riot kostüm sahipliğini paylaşmadığı için seçim üyenin beyanıdır.
 - **Oyun bul:** moda ve role göre ilan, istek ve kabul. Kabulden sonra oyuncular birbirini Riot ID ile ekler. Kaptan takımına da oyuncu arayabilir; kabul ettiği kişi kadroya girer.
-- **Takımlar:** oyuncu katılma isteği gönderir, kaptan onaylar. Kadro beş kişi olunca herkesin tek rolü olur. Kaptanlık devredilebilir.
+- **Takımlar:** oyuncu katılma isteği gönderir, kaptan onaylar. Kaptan siteden oyuncu davet edebilir (kabul eden girer) veya WhatsApp'tan davet bağlantısı gönderir (açan kişi istek gönderir). Kadro beş kişi olunca herkesin tek rolü olur. Kaptanlık devredilebilir.
 - **İstatistikler:** oyuncu sayfasında bütün şampiyon ustalıkları, son maçlar, KDA ve galibiyet oranı. Riot'tan yarım saatte bir yenilenir.
 - **Turnuvalar:** 4 ile 32 arasında her takım sayısıyla eleme; ağaç kayda göre kurulur. Yönetici takım ekler, kurayı geri alır, çekilen takımı düşürür, maç uzunluğunu sürerken değiştirir. Sonucu bir kaptan girer, rakibi onaylar, itirazı yönetici çözer.
 - **Yayın:** turnuvanın Kick kanalı, yorumcusu ve canlı maç işareti. Varsayılan kanal `src/domain/kick.ts` içinde.

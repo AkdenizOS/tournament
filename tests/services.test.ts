@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type Db, openPglite } from "@/db";
-import { championMasteries, entries, matches, playedMatches, postRequests, posts, profiles, riotAccounts, teamMembers, teamRequests, tournaments, user } from "@/db/schema";
+import { championMasteries, entries, matches, playedMatches, postRequests, posts, profiles, riotAccounts, teamInvites, teamMembers, teamRequests, tournaments, user } from "@/db/schema";
 import { type RiotClient, liveClient } from "@/riot/client";
 import { fakeClient } from "./fake-riot";
 import { authorizeUrl, identify } from "@/riot/rso";
@@ -10,7 +10,7 @@ import { UserError } from "@/lib/errors";
 import { deleteMember, limit, saveProfile, saveRoles, saveShowcase, setAvailability } from "@/services/members";
 import { answerRequest, createPost, requestJoin } from "@/services/posts";
 import { connect, linkVerified, unlink, verifyLink } from "@/services/riot-link";
-import { answerTeamRequest, archiveTeam, createTeam, removeMember, requestTeam, setTeamRole, transferCaptain } from "@/services/teams";
+import { answerInvite, answerTeamRequest, archiveTeam, cancelInvite, createTeam, inviteMember, removeMember, requestTeam, setTeamRole, transferCaptain } from "@/services/teams";
 import * as T from "@/services/tournaments";
 
 let db: Db, close: () => Promise<void>, n = 0;
@@ -263,6 +263,57 @@ describe("takıma katılma", () => {
     await expect(answerTeamRequest(db, s.captain, (await request(a))!.id, true)).rejects.toThrow("dolu");
     await archiveTeam(db, s.captain, s.teamId);
     expect(await request(a)).toBeUndefined();
+  });
+});
+
+describe("takıma davet", () => {
+  const roster = async (teamId: string) => (await db.select().from(teamMembers).where(eq(teamMembers.teamId, teamId))).map((m) => m.userId);
+  const invite = async (userId: string) => (await db.select().from(teamInvites).where(eq(teamInvites.userId, userId)))[0];
+  const listed = async () => {
+    const id = await person();
+    await db.update(user).set({ approved: true }).where(eq(user.id, id));
+    await db.insert(profiles).values({ userId: id, visible: true });
+    return id;
+  };
+  it("yalnızca kaptan davet eder, üye kabul edince girer", async () => {
+    const s = await squad(), a = await listed(), b = await listed();
+    await expect(inviteMember(db, s.ids[1]!, s.teamId, a)).rejects.toThrow("kaptanı");
+    await inviteMember(db, s.captain, s.teamId, a);
+    expect(await roster(s.teamId)).not.toContain(a);
+    await expect(inviteMember(db, s.captain, s.teamId, a)).rejects.toThrow("zaten davet");
+    await expect(requestTeam(db, a, s.teamId)).rejects.toThrow("Daveti kabul et");
+    for (const other of [b, s.captain]) await expect(answerInvite(db, other, s.teamId, true)).rejects.toThrow("artık yok");
+    await answerInvite(db, a, s.teamId, true);
+    expect(await roster(s.teamId)).toContain(a);
+    expect(await invite(a)).toBeUndefined();
+    await expect(inviteMember(db, s.captain, s.teamId, a)).rejects.toThrow("zaten takımda");
+    await requestTeam(db, b, s.teamId);
+    await expect(inviteMember(db, s.captain, s.teamId, b)).rejects.toThrow("İsteğini onayla");
+  });
+  it("listede görünmeyeni davet ettirmez, reddeden bir gün davet edilmez", async () => {
+    const s = await squad(), a = await listed();
+    await expect(inviteMember(db, s.captain, s.teamId, await person())).rejects.toThrow("listede görünmüyor");
+    await inviteMember(db, s.captain, s.teamId, a);
+    await answerInvite(db, a, s.teamId, false);
+    expect(await roster(s.teamId)).not.toContain(a);
+    await expect(inviteMember(db, s.captain, s.teamId, a)).rejects.toThrow("Bir gün sonra");
+    await requestTeam(db, a, s.teamId);
+  });
+  it("geri çekilen, kaptanı değişen veya kapanan takımın daveti geçmez; dolu takım almaz", async () => {
+    const s = await squad(), a = await listed();
+    await inviteMember(db, s.captain, s.teamId, a);
+    await expect(cancelInvite(db, a, s.teamId, a)).rejects.toThrow("kaptanı");
+    await cancelInvite(db, s.captain, s.teamId, a);
+    await expect(answerInvite(db, a, s.teamId, true)).rejects.toThrow("artık yok");
+    await inviteMember(db, s.captain, s.teamId, a);
+    await transferCaptain(db, s.captain, s.teamId, s.ids[1]!);
+    expect(await invite(a)).toBeUndefined();
+    await inviteMember(db, s.ids[1]!, s.teamId, a);
+    const extra = await Promise.all(Array.from({ length: 5 }, () => person()));
+    await db.insert(teamMembers).values(extra.map((userId) => ({ teamId: s.teamId, userId })));
+    await expect(answerInvite(db, a, s.teamId, true)).rejects.toThrow("dolu");
+    await archiveTeam(db, s.ids[1]!, s.teamId);
+    expect(await invite(a)).toBeUndefined();
   });
 });
 
