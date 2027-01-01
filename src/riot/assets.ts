@@ -9,10 +9,14 @@ const store = globalThis as typeof globalThis & { __dd?: { at: number; value: Pr
 export function riotAssets(): Promise<Assets> {
   if (store.__dd && Date.now() - store.__dd.at < 86_400_000) return store.__dd.value;
   const value = (async () => {
+    // Yeni açılan sunucuda ilk istek bazen düşer; bir kez daha denenir.
     const json = async <T,>(url: string) => {
-      const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
-      if (!r.ok) throw new Error(`Data Dragon ${r.status}`);
-      return r.json() as Promise<T>;
+      const get = async () => {
+        const r = await fetch(url, { signal: AbortSignal.timeout(4000) });
+        if (!r.ok) throw new Error(`Data Dragon ${r.status}`);
+        return r.json() as Promise<T>;
+      };
+      return get().catch(get);
     };
     const version = (await json<string[]>(`${DD}/api/versions.json`))[0]!;
     const list = await json<{ data: Record<string, { id: string; key: string; name: string; image: { sprite: string; x: number; y: number } }> }>(`${DD}/cdn/${version}/data/tr_TR/champion.json`);
@@ -51,4 +55,3 @@ export const wideArt = (champion: string, skin = 0) => `${DD}/cdn/img/champion/c
 export const squareArt = (version: string, champion: string) => `${DD}/cdn/${version}/img/champion/${champion}.png`;
 /** Yakın plan yüz, 380x380. Büyük balonlar için. */
 export const tileArt = (champion: string, skin = 0) => `${DD}/cdn/img/champion/tiles/${artId(champion)}_${skin}.jpg`;
-export const mapArt = (version: string) => `${DD}/cdn/${version}/img/map/map11.png`;

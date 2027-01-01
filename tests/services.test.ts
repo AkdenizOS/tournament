@@ -7,10 +7,10 @@ import { fakeClient } from "./fake-riot";
 import { authorizeUrl, identify } from "@/riot/rso";
 import { syncStats } from "@/services/stats";
 import { UserError } from "@/lib/errors";
-import { deleteMember, limit, saveProfile, saveShowcase } from "@/services/members";
+import { deleteMember, limit, saveProfile, saveShowcase, setAvailability } from "@/services/members";
 import { answerRequest, createPost, requestJoin } from "@/services/posts";
 import { connect, linkVerified, unlink, verifyLink } from "@/services/riot-link";
-import { answerTeamRequest, archiveTeam, createTeam, removeMember, requestTeam } from "@/services/teams";
+import { answerTeamRequest, archiveTeam, createTeam, removeMember, requestTeam, transferCaptain } from "@/services/teams";
 import * as T from "@/services/tournaments";
 
 let db: Db, close: () => Promise<void>, n = 0;
@@ -139,6 +139,16 @@ describe("istatistikler", () => {
   });
 });
 
+it("takım aradığını açan üye listede görünür; kapatınca tanıtımı ve rolleri durur", async () => {
+  const a = await person(), row = async () => (await db.select().from(profiles).where(eq(profiles.userId, a)))[0];
+  await setAvailability(db, a, "lookingForTeam", true);
+  expect(await row()).toMatchObject({ lookingForTeam: true, visible: true });
+  await saveProfile(db, a, { primaryRole: "mid", secondaryRole: "top", bio: "Selam", visible: true, lookingForTeam: true });
+  await setAvailability(db, a, "lookingForTeam", false);
+  await setAvailability(db, a, "visible", false);
+  expect(await row()).toMatchObject({ lookingForTeam: false, visible: false, primaryRole: "mid", secondaryRole: "top", bio: "Selam" });
+});
+
 describe("ilanlar", () => {
   const input = { mode: "solo" as const, roles: ["mid" as const], slots: 1, hours: 3, note: "" };
   it("yer dolunca ilan kapanır, yalnızca sahibi yanıtlar", async () => {
@@ -158,6 +168,41 @@ describe("ilanlar", () => {
   it("moda göre kişi sınırı ve Riot bağlantısı ister", async () => {
     await expect(createPost(db, await person(), { ...input, slots: 2 })).rejects.toThrow("en fazla 1");
     await expect(createPost(db, await person(false), input)).rejects.toThrow("Riot hesabını");
+  });
+  const teamPost = async (s: Awaited<ReturnType<typeof squad>>, slots = 2) => {
+    await createPost(db, s.captain, { ...input, mode: "custom", slots, teamId: s.teamId });
+    return (await db.select().from(posts).where(eq(posts.teamId, s.teamId)))[0]!;
+  };
+  const roster = async (teamId: string) => (await db.select().from(teamMembers).where(eq(teamMembers.teamId, teamId))).map((m) => m.userId);
+  it("takım ilanını yalnızca kaptan açar; kabul edilen kadroya girer, reddedilen girmez", async () => {
+    const s = await squad(), [a, b] = [await person(), await person()];
+    await expect(createPost(db, s.ids[1]!, { ...input, mode: "custom", teamId: s.teamId })).rejects.toThrow("kaptanı");
+    await expect(teamPost(s, 6)).rejects.toThrow("en fazla 10");
+    const post = await teamPost(s);
+    await expect(requestJoin(db, s.ids[1]!, post.id, "mid", "")).rejects.toThrow("Zaten bu takımdasın");
+    await requestTeam(db, a, s.teamId);
+    for (const id of [a, b]) await requestJoin(db, id, post.id, "mid", "");
+    expect(await roster(s.teamId)).not.toContain(a);
+    const reqs = await db.select().from(postRequests).where(eq(postRequests.postId, post.id)), of = (id: string) => reqs.find((r) => r.userId === id)!.id;
+    await answerRequest(db, s.captain, of(a), true);
+    await answerRequest(db, s.captain, of(b), false);
+    expect(await roster(s.teamId)).toContain(a);
+    expect(await roster(s.teamId)).not.toContain(b);
+    expect(await db.select().from(teamRequests).where(eq(teamRequests.userId, a))).toHaveLength(0);
+  });
+  it("günlük ilan kadroya dokunmaz; kaptan değişince takım ilanı kapanır ve eski kaptan oyuncu alamaz", async () => {
+    const s = await squad(), a = await person();
+    await createPost(db, s.captain, input);
+    const [daily] = await db.select().from(posts).where(eq(posts.userId, s.captain));
+    await requestJoin(db, a, daily!.id, "mid", "");
+    await answerRequest(db, s.captain, (await db.select().from(postRequests).where(eq(postRequests.postId, daily!.id)))[0]!.id, true);
+    expect(await roster(s.teamId)).not.toContain(a);
+    const post = await teamPost(s);
+    await requestJoin(db, a, post.id, "mid", "");
+    await transferCaptain(db, s.captain, s.teamId, s.ids[1]!);
+    expect((await db.select().from(posts).where(eq(posts.id, post.id)))[0]!.closed).toBe(true);
+    await expect(answerRequest(db, s.captain, (await db.select().from(postRequests).where(eq(postRequests.postId, post.id)))[0]!.id, true)).rejects.toThrow("kaptanı");
+    expect(await roster(s.teamId)).not.toContain(a);
   });
 });
 

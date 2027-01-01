@@ -4,7 +4,7 @@ Akdeniz Üniversitesi'nin League of Legends oyuncuları için oyun arkadaşı bu
 
 - **Riot bağlantısı:** üye Riot ID'sini yazar, hesap hemen bağlanır. Aynı hesabı iki üye isterse gerçek sahibi profil simgesini değiştirerek alır. Riot onayı gelince aynı yerde "Riot ile bağla" çıkar.
 - **Oyuncu kartları:** vitrinde seçilen şampiyon ve kostüm (seçilmediyse en çok oynanan), resmi derece ve roller. Riot kostüm sahipliğini paylaşmadığı için seçim üyenin beyanıdır.
-- **Oyun bul:** moda ve role göre ilan, istek ve kabul. Kabulden sonra oyuncular birbirini Riot ID ile ekler.
+- **Oyun bul:** moda ve role göre ilan, istek ve kabul. Kabulden sonra oyuncular birbirini Riot ID ile ekler. Kaptan takımına da oyuncu arayabilir; kabul ettiği kişi kadroya girer.
 - **Takımlar:** oyuncu katılma isteği gönderir, kaptan onaylar. Kaptanlık devredilebilir.
 - **İstatistikler:** oyuncu sayfasında bütün şampiyon ustalıkları, son maçlar, KDA ve galibiyet oranı. Riot'tan yarım saatte bir yenilenir.
 - **Turnuvalar:** 4, 8 veya 16 takımlık eleme: çeyrek final, yarı final, final. Sonucu bir kaptan girer, rakibi onaylar, itirazı yönetici çözer.
@@ -38,8 +38,6 @@ Tek giriş yolu Google'dır. Google hesabı olan herkes katılabilir. İlk giri�
 Site Vercel'de, veritabanı Neon'da (Frankfurt). `main` dalına gelen her push siteyi kendiliğinden günceller: önce veritabanı şeması (`drizzle/`), sonra site. Şema değişikliği eski kodla da çalışacak biçimde olmalı; sütun silmeyi ayrı bir push'a bırak.
 
 Vercel'de yalnızca **Production** ortamına tanımlanacak değerler `.env.example` içinde. İlk kurulumdan sonra Google ile giriş yap ve `DATABASE_URL=<adres> npm run user -- admin <e-posta>` çalıştır.
-
-Deneme sınırı `x-forwarded-for` başlığına bakar; Vercel bu başlığı kendisi yazar.
 
 ## Riot kuralları ve kararlarımız
 

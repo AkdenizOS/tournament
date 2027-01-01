@@ -126,6 +126,8 @@ export const posts = pgTable("posts", {
   id: id(),
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   mode: text("mode").notNull(),
+  /** Doluysa ilan takıma oyuncu arar: kabul edilen kişi kadroya girer. */
+  teamId: text("team_id").references(() => teams.id, { onDelete: "cascade" }),
   roles: text("roles").array().notNull(),
   slots: integer("slots").notNull(),
   note: text("note").notNull().default(""),

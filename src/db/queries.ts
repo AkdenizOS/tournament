@@ -29,36 +29,35 @@ export async function getPerson(db: Db, id: string) {
     .leftJoin(profiles, eq(profiles.userId, user.id)).where(eq(user.id, id));
   return row;
 }
-export async function listPlayers(db: Db, f: { role?: string; tier?: string; team?: boolean }) {
+export async function listPlayers(db: Db, f: { tier?: string; team?: boolean }) {
   return db.select(person).from(user).innerJoin(riotAccounts, eq(riotAccounts.userId, user.id)).innerJoin(profiles, eq(profiles.userId, user.id))
     .where(and(
       eq(profiles.visible, true),
-      f.role ? sql`${f.role} in (${profiles.primaryRole}, ${profiles.secondaryRole})` : undefined,
       f.tier ? sql`${riotAccounts.solo}->>'tier' = ${f.tier}` : undefined,
       f.team ? eq(profiles.lookingForTeam, true) : undefined,
     )).orderBy(desc(profiles.lookingForTeam), asc(user.name)).limit(120);
 }
 
-export async function listPosts(db: Db, mode?: string) {
-  return db.select({ post: posts, name: user.name, riot: riotAccounts, accepted: sql<number>`(select count(*)::int from post_requests r where r.post_id = ${posts.id} and r.status = 'accepted')` })
-    .from(posts).innerJoin(user, eq(user.id, posts.userId)).leftJoin(riotAccounts, eq(riotAccounts.userId, user.id))
-    .where(and(eq(posts.closed, false), gt(posts.expiresAt, new Date()), mode ? eq(posts.mode, mode) : undefined))
+export async function listPosts(db: Db) {
+  return db.select({ post: posts, name: user.name, riot: riotAccounts, profile: profiles, team: { id: teams.id, name: teams.name }, accepted: sql<number>`(select count(*)::int from post_requests r where r.post_id = ${posts.id} and r.status = 'accepted')` })
+    .from(posts).innerJoin(user, eq(user.id, posts.userId)).leftJoin(riotAccounts, eq(riotAccounts.userId, user.id)).leftJoin(profiles, eq(profiles.userId, user.id)).leftJoin(teams, eq(teams.id, posts.teamId))
+    .where(and(eq(posts.closed, false), gt(posts.expiresAt, new Date())))
     .orderBy(desc(posts.createdAt)).limit(60);
 }
 const WEEK = () => new Date(Date.now() - 7 * 86_400_000);
 export async function myPosts(db: Db, userId: string) {
-  const mine = await db.select().from(posts).where(and(eq(posts.userId, userId), gt(posts.createdAt, WEEK()))).orderBy(desc(posts.createdAt));
+  const mine = await db.select({ post: posts, team: { id: teams.id, name: teams.name } }).from(posts).leftJoin(teams, eq(teams.id, posts.teamId)).where(and(eq(posts.userId, userId), gt(posts.createdAt, WEEK()))).orderBy(desc(posts.createdAt));
   const requests = mine.length ? await db.select({ request: postRequests, name: user.name, riot: riotAccounts})
     .from(postRequests).innerJoin(user, eq(user.id, postRequests.userId)).leftJoin(riotAccounts, eq(riotAccounts.userId, user.id))
-    .where(inArray(postRequests.postId, mine.map((p) => p.id))).orderBy(asc(postRequests.createdAt)) : [];
-  return mine.map((post) => ({
-    post, requests: requests.filter((r) => r.request.postId === post.id && r.request.status !== "declined"),
+    .where(inArray(postRequests.postId, mine.map((p) => p.post.id))).orderBy(asc(postRequests.createdAt)) : [];
+  return mine.map(({ post, team }) => ({
+    post, team, requests: requests.filter((r) => r.request.postId === post.id && r.request.status !== "declined"),
   })).filter((m) => (!m.post.closed && m.post.expiresAt > new Date()) || m.requests.some((r) => r.request.status === "accepted"));
 }
 export async function myRequests(db: Db, userId: string) {
-  return db.select({ request: postRequests, post: posts, name: user.name, riot: riotAccounts }).from(postRequests)
+  return db.select({ request: postRequests, post: posts, name: user.name, riot: riotAccounts, team: { id: teams.id, name: teams.name } }).from(postRequests)
     .innerJoin(posts, eq(posts.id, postRequests.postId)).innerJoin(user, eq(user.id, posts.userId))
-    .leftJoin(riotAccounts, eq(riotAccounts.userId, user.id))
+    .leftJoin(riotAccounts, eq(riotAccounts.userId, user.id)).leftJoin(teams, eq(teams.id, posts.teamId))
     .where(and(eq(postRequests.userId, userId), gt(postRequests.createdAt, WEEK()))).orderBy(desc(postRequests.createdAt));
 }
 
@@ -66,9 +65,10 @@ export async function listTeams(db: Db) {
   return db.select({ id: teams.id, name: teams.name, tag: teams.tag, members: count(teamMembers.userId) }).from(teams)
     .leftJoin(teamMembers, eq(teamMembers.teamId, teams.id)).where(eq(teams.archived, false)).groupBy(teams.id).orderBy(asc(teams.name));
 }
-/** Takım listesindeki yüzler: kaptan önde, en çok oynadığı şampiyonla. Yalnızca üyelere gösterilir. */
+/** Takım listesindeki kadrolar: kaptan önde, vitrinindeki şampiyonla. Yalnızca üyelere gösterilir. */
 export async function teamFaces(db: Db) {
-  const rows = await db.select({ teamId: teamMembers.teamId, id: user.id, name: user.name, captain: sql<boolean>`${teams.captainId} = ${user.id}`, top: sql<number | null>`case when ${riotAccounts.userId} is null then null else coalesce(${profiles.showcaseChampion}, (${riotAccounts.masteries}->0->>'championId')::int) end` })
+  const rows = await db.select({ teamId: teamMembers.teamId, id: user.id, name: user.name, captain: sql<boolean>`${teams.captainId} = ${user.id}`, top: sql<number | null>`case when ${riotAccounts.userId} is null then null else coalesce(${profiles.showcaseChampion}, (${riotAccounts.masteries}->0->>'championId')::int) end`,
+    skin: sql<number>`case when ${profiles.showcaseChampion} is null then 0 else ${profiles.showcaseSkin} end`, primary: sql<string>`coalesce(${profiles.primaryRole}, 'fill')`, secondary: sql<string>`coalesce(${profiles.secondaryRole}, 'fill')` })
     .from(teamMembers).innerJoin(teams, and(eq(teams.id, teamMembers.teamId), eq(teams.archived, false))).innerJoin(user, eq(user.id, teamMembers.userId))
     .leftJoin(riotAccounts, eq(riotAccounts.userId, user.id)).leftJoin(profiles, eq(profiles.userId, user.id)).orderBy(desc(sql`${teams.captainId} = ${user.id}`), asc(teamMembers.joinedAt));
   return Map.groupBy(rows, (r) => r.teamId);
@@ -108,7 +108,7 @@ export async function getTeam(db: Db, id: string) {
 }
 
 export async function listTournaments(db: Db) {
-  return db.select({ t: tournaments, tags: sql<string[]>`coalesce(array_agg(${teams.tag} order by ${entries.createdAt}) filter (where ${teams.id} is not null), '{}')` }).from(tournaments)
+  return db.select({ t: tournaments, tags: sql<string[]>`coalesce(array_agg(${teams.tag} order by ${entries.createdAt}) filter (where ${teams.id} is not null), '{}')`, champion: sql<string | null>`max(${teams.name}) filter (where ${entries.placement} = 1)` }).from(tournaments)
     .leftJoin(entries, eq(entries.tournamentId, tournaments.id)).leftJoin(teams, eq(teams.id, entries.teamId))
     .groupBy(tournaments.id).orderBy(sql`array_position(array['registration','playoff','finished','cancelled'], ${tournaments.status})`, desc(tournaments.startsAt));
 }

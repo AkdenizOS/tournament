@@ -82,6 +82,14 @@ export async function saveProfile(_: FormState, form: FormData) {
     return "Profilin kaydedildi.";
   });
 }
+export async function setAvailability(_: FormState, form: FormData) {
+  const field = text(form, "field");
+  return run(async (db, user) => {
+    if (field !== "visible" && field !== "lookingForTeam") throw new UserError("Bilinmeyen ayar.");
+    await members.setAvailability(db, user.id, field, text(form, "on") === "1");
+    return "";
+  });
+}
 export async function saveShowcase(_: FormState, form: FormData) {
   return run(async (db, user) => {
     if (form.has("clear")) { await members.saveShowcase(db, user.id, null, 0, []); return "Kartında yine en çok oynadığın şampiyon var."; }
@@ -137,7 +145,7 @@ export async function deleteAccount(_: FormState, form: FormData): Promise<FormS
 export async function createPost(_: FormState, form: FormData) {
   return run(async (db, user) => {
     await posts.createPost(db, user.id, parse(posts.postInput, {
-      mode: text(form, "mode"), roles: all(form, "roles"), slots: text(form, "slots"), hours: text(form, "hours"), note: text(form, "note"),
+      mode: text(form, "mode"), roles: all(form, "roles"), slots: text(form, "slots"), hours: text(form, "hours"), note: text(form, "note"), teamId: text(form, "teamId"),
     }));
     return "İlanın yayında.";
   });

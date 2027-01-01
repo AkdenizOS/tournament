@@ -1,16 +1,16 @@
 import { and, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
-import { entries, riotAccounts, teamMembers, teamRequests, teams, tournaments } from "@/db/schema";
+import { entries, posts, riotAccounts, teamMembers, teamRequests, teams, tournaments } from "@/db/schema";
 import { UserError } from "@/lib/errors";
 
-const MAX_MEMBERS = 10;
+export const MAX_MEMBERS = 10;
 export const teamInput = z.object({
   name: z.string().trim().min(3, "Takım adı en az 3 karakter olmalı.").max(28, "Takım adı en fazla 28 karakter olabilir."),
   tag: z.string().trim().transform((s) => s.toLocaleUpperCase("tr")).pipe(z.string().regex(/^[\p{Lu}\p{N}]{2,5}$/u, "Kısaltma 2-5 harf veya rakam olmalı.")),
 });
 
-async function ownTeam(db: Db, captainId: string, teamId: string) {
+export async function ownTeam(db: Db, captainId: string, teamId: string) {
   const [team] = await db.select().from(teams).where(and(eq(teams.id, teamId), eq(teams.captainId, captainId), eq(teams.archived, false)));
   if (!team) throw new UserError("Bu işlemi yalnızca takım kaptanı yapabilir.");
   return team;
@@ -87,7 +87,10 @@ export async function transferCaptain(db: Db, actorId: string, teamId: string, m
   await ownTeam(db, actorId, teamId);
   const [member] = await db.select().from(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, memberId)));
   if (!member) throw new UserError("Yeni kaptan takımda olmalı.");
-  await db.update(teams).set({ captainId: memberId }).where(eq(teams.id, teamId));
+  await db.transaction(async (tx) => {
+    await tx.update(teams).set({ captainId: memberId }).where(eq(teams.id, teamId));
+    await tx.update(posts).set({ closed: true }).where(eq(posts.teamId, teamId));
+  });
 }
 
 export async function archiveTeam(db: Db, actorId: string, teamId: string) {
@@ -99,5 +102,6 @@ export async function archiveTeam(db: Db, actorId: string, teamId: string) {
     await tx.update(teams).set({ archived: true }).where(eq(teams.id, teamId));
     await tx.delete(teamMembers).where(eq(teamMembers.teamId, teamId));
     await tx.delete(teamRequests).where(eq(teamRequests.teamId, teamId));
+    await tx.update(posts).set({ closed: true }).where(eq(posts.teamId, teamId));
   });
 }

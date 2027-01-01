@@ -18,6 +18,12 @@ export async function saveProfile(db: Db, userId: string, input: z.infer<typeof 
   await db.insert(profiles).values({ userId, ...input }).onConflictDoUpdate({ target: profiles.userId, set: input });
 }
 
+/** Kartın iki anahtarı. Takım aradığını söyleyen üye listede de görünür. */
+export async function setAvailability(db: Db, userId: string, field: "visible" | "lookingForTeam", on: boolean) {
+  const set = field === "visible" ? { visible: on } : on ? { lookingForTeam: true, visible: true } : { lookingForTeam: false };
+  await db.insert(profiles).values({ userId, ...set }).onConflictDoUpdate({ target: profiles.userId, set });
+}
+
 /** champion boşsa vitrin kapanır, kart en çok oynanan şampiyona döner. Kostümün var olduğunu skins ile doğrular. */
 export async function saveShowcase(db: Db, userId: string, champion: number | null, skin: number, skins: { num: number }[]) {
   if (champion !== null && !skins.some((s) => s.num === skin)) throw new UserError("Bu kostüm bulunamadı. Listeden birini seç.");
