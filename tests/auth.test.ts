@@ -27,7 +27,7 @@ async function login(auth: ReturnType<typeof make>, email: string, extra: Record
   return { url, back };
 }
 
-it("Google ile ilk giriş üye adayı açar, jeton ve fotoğraf saklamaz; kod yazılınca üye olur", async () => {
+it("Google ile ilk giriş üye adayı açar, jeton ve fotoğraf saklamaz; adını onaylayınca üye olur", async () => {
   const auth = make(), { url, back } = await login(auth, "a@gmail.test");
   expect(url.origin).toBe("https://accounts.google.com");
   expect(url.searchParams.get("redirect_uri")).toBe(`${base}/api/auth/callback/google`);
@@ -37,8 +37,7 @@ it("Google ile ilk giriş üye adayı açar, jeton ve fotoğraf saklamaz; kod ya
   const id = session!.user.id;
   expect((await db.select().from(user).where(eq(user.id, id)))[0]!.image).toBeNull();
   expect((await db.select().from(account).where(eq(account.userId, id)))[0]).toMatchObject({ providerId: "google", accessToken: null, refreshToken: null, idToken: null });
-  await expect(approve(db, id, "Takma", "yanlis", "palmiye")).rejects.toThrow("kodu yanlış");
-  await approve(db, id, "Takma", " palmiye ", "palmiye");
+  await approve(db, id, "Takma");
   const again = await login(auth, "a@gmail.test");
   const second = await auth.api.getSession({ headers: new Headers({ cookie: cookies(again.back) }) });
   expect(second?.user).toMatchObject({ id, name: "Takma", approved: true });

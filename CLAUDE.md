@@ -10,7 +10,7 @@ Next.js App Router + Drizzle + Better Auth. Kurulum: `npm ci`. Yerelde gömülü
 - MMR/ELO ekleme, 20 oyuncu alt sınırını kaldırma: Riot politikası (README'deki tablo).
 - Tasarım: LoL yükleme ekranı. Değerler `src/app/globals.css` başındaki değişkenlerde. Turkuaz yalnızca "boş yer / açık / canlı" için, mavi ve kırmızı yalnızca maç tarafları için. Başlık yazısı rakam için kullanılmaz. Riot/LoL logosu ve Beaufort yazı tipi ekleme (lisans).
 - Hareket her zaman açık (proje sahibinin kararı) ama hafif: yalnızca `transform` ve `opacity`. Büyük görsel, gölge, filtre veya onlarca öğe canlandırma. Sürekli dönen animasyon ekleme; tek istisna `.lane`, ekrandan çıkınca durur.
-- Tek giriş yolu Google. Sayfalar `getUser`/`requireUser` kullanır: kodu yazmamış kişi (`approved` kapalı) üye değildir. `getVisitor` yalnızca `/giris` ve `/katil` için.
+- Tek giriş yolu Google. Sayfalar `getUser`/`requireUser` kullanır: görünen adını onaylamamış kişi (`approved` kapalı) üye değildir. `getVisitor` yalnızca `/giris` ve `/katil` için.
 - Riot hesabı beyanla bağlanır (`verifiedAt` boş). Kanıt (simge veya RSO) yalnızca anlaşmazlıkta istenir ve kanıtsız bağı geçersiz kılar. Kanıtlı bağ devralınamaz.
 - Takıma yalnızca kaptan onayıyla girilir; kod veya bağlantıyla doğrudan katılma ekleme.
 - Siteye örnek veya uydurma veri ekleme. Riot taklidi yalnızca `tests/fake-riot.ts` içinde.

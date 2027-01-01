@@ -38,9 +38,8 @@ export async function limit(db: Db, key: string, max: number, windowMs: number) 
   if (row!.count > max) throw new UserError("Çok fazla deneme yaptın. Biraz bekleyip tekrar dene.");
 }
 
-/** Topluluk kodunu doğrular ve kaydı üyeliğe çevirir. */
-export async function approve(db: Db, userId: string, name: string, code: string, expected: string) {
-  if (expected && code.trim() !== expected) throw new UserError("Topluluk kodu yanlış.");
+/** Kaydı üyeliğe çevirir. */
+export async function approve(db: Db, userId: string, name: string) {
   await db.update(user).set({ approved: true, name }).where(eq(user.id, userId));
 }
 

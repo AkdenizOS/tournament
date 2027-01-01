@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { type Db, getDb } from "@/db";
-import { getAuth, getVisitor, inviteCode, requireUser } from "@/lib/auth";
+import { getAuth, getVisitor, requireUser } from "@/lib/auth";
 import { UserError } from "@/lib/errors";
 import { championSkins, riotAssets } from "@/riot/assets";
 import { getRiotClient } from "@/riot/client";
@@ -45,28 +45,23 @@ async function run(work: (db: Db, user: User) => Promise<string>) {
 
 // --- Oturum ---
 const displayName = z.string().trim().min(2, "Adın en az 2 karakter olmalı.").max(40);
-async function clientIp() {
-  return (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "yerel";
-}
 export async function signInGoogle() {
   const { url } = await (await getAuth()).api.signInSocial({ body: { provider: "google", callbackURL: "/giris", errorCallbackURL: "/giris" }, headers: await headers() });
   redirect(url!);
 }
-/** Google ile ilk girişten sonra: topluluk kodu ve sitede görünecek ad. */
+/** Google ile ilk girişten sonra: sitede görünecek ad. */
 export async function joinCommunity(_: FormState, form: FormData): Promise<FormState> {
   const visitor = await getVisitor() ?? redirect("/giris");
   const result = await guard(async () => {
     const db = await getDb();
-    await members.limit(db, `kod:${visitor.id}`, 10, 3_600_000);
-    await members.limit(db, `kod:${await clientIp()}`, 30, 3_600_000);
-    await members.approve(db, visitor.id, parse(displayName, text(form, "name")), text(form, "code"), inviteCode());
+    await members.approve(db, visitor.id, parse(displayName, text(form, "name")));
     revalidatePath("/", "layout");
     return "";
   });
   if (result.error) return result;
   redirect("/profil");
 }
-/** Kod adımından vazgeçen kişinin kaydı tutulmaz. */
+/** Ad adımından vazgeçen kişinin kaydı tutulmaz. */
 export async function abandon() {
   const visitor = await getVisitor();
   if (visitor && !visitor.approved) await members.deleteMember(await getDb(), visitor.id);

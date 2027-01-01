@@ -31,7 +31,7 @@ Gömülü veritabanını aynı anda tek süreç açabilir: `user` komutundan ön
 
 ## Giriş
 
-Tek giriş yolu Google'dır. İlk girişte üye topluluk kodunu ve görünen adını yazar; yazana kadar üye sayılmaz.
+Tek giriş yolu Google'dır. Google hesabı olan herkes katılabilir. İlk girişte görünen adını yazar; yazana kadar üye sayılmaz.
 
 ## Yayın
 
@@ -47,7 +47,7 @@ Kaynak: [genel politika](https://developer.riotgames.com/policies/general), [por
 
 | Kural | Sitedeki karşılığı |
 | --- | --- |
-| Geliştirme anahtarı 24 saatte kapanır. Kişisel anahtar yalnızca küçük, kapalı topluluk içindir. | Kayıt topluluk koduyla, oyuncu bilgileri üyelere açık. Herkese açmadan önce production anahtarı gerekir. |
+| Geliştirme anahtarı 24 saatte kapanır. Kişisel anahtar yalnızca küçük, kapalı topluluk içindir. | Oyuncu bilgileri yalnızca üyelere açık. Kayıtta kod istenmez (proje sahibinin kararı); site topluluk dışına duyurulmadan önce production anahtarı gerekir. |
 | Riot ile giriş (RSO) ve Tournament API yalnızca production anahtarıyla verilir; başvuruda çalışan prototip beklenir. | Şimdilik Riot ID beyanı, anlaşmazlıkta simge kontrolü ve kaptan onayı var. Simge yöntemi Riot dokümanında geçmiyor; başvuruda belirt, RSO gelince değiştir. |
 | MMR/ELO hesaplayan veya resmi derecenin yerine geçen sistem yasak. | Sitede puan sistemi yok. Kura rastgele çekilir. |
 | Turnuvada en az 20 katılımcı; kumar yok. | 4 takım ve 20 oyuncu olmadan başlamaz. Katılım ücretsiz. |

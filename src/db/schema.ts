@@ -12,7 +12,7 @@ export const user = pgTable("user", {
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
   role: text("role").notNull().default("member"),
-  /** İlk girişte topluluk kodunu yazınca açılır. Kapalıyken üye sayılmaz. */
+  /** İlk girişte görünen adını onaylayınca açılır. Kapalıyken üye sayılmaz. */
   approved: boolean("approved").notNull().default(false),
   createdAt: createdAt(),
   updatedAt: at("updated_at").notNull().defaultNow(),

@@ -12,8 +12,6 @@ function required(name: string, fallback: string) {
   if (!value && production) throw new Error(`Yayında ${name} zorunlu.`);
   return value || fallback;
 }
-/** Boş dize: yerelde kod istenmez. */
-export const inviteCode = () => required("INVITE_CODE", "");
 export const googleLogin = () => !!required("GOOGLE_CLIENT_ID", "") && !!required("GOOGLE_CLIENT_SECRET", "");
 
 let instance: Promise<ReturnType<typeof createAuth>> | undefined;
@@ -25,7 +23,7 @@ export const getAuth = () => (instance ??= getDb().then((db) => createAuth(db, {
   plugins: [nextCookies()],
 })).catch((e) => { instance = undefined; throw e; }));
 
-/** Oturumu olan herkes, topluluk kodunu henüz yazmamış olsa da. Yalnızca /katil ve giriş sayfaları kullanır. */
+/** Oturumu olan herkes, görünen adını henüz onaylamamış olsa da. Yalnızca /katil ve giriş sayfaları kullanır. */
 export const getVisitor = cache(async () => {
   const session = await (await getAuth()).api.getSession({ headers: await headers() });
   return session ? { id: session.user.id, name: session.user.name, role: session.user.role ?? "member", approved: !!session.user.approved } : null;
