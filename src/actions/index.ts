@@ -206,7 +206,7 @@ const localDate = (value: string) => {
 export async function createTournament(_: FormState, form: FormData): Promise<FormState> {
   let id = "";
   const result = await run(async (db, user) => {
-    const fields = Object.fromEntries(["name", "season", "description", "format", "leagueBestOf", "playoffBestOf", "maxTeams"].map((k) => [k, text(form, k)]));
+    const fields = Object.fromEntries(["name", "description", "bestOf", "maxTeams"].map((k) => [k, text(form, k)]));
     id = await tournaments.createTournament(db, user, parse(tournaments.tournamentInput, { ...fields, startsAt: localDate(text(form, "startsAt")) }));
     return "";
   });
@@ -226,8 +226,8 @@ export async function tournamentAction(_: FormState, form: FormData) {
   const id = text(form, "tournamentId");
   return run(async (db, user) => {
     switch (text(form, "do")) {
-      case "start": await tournaments.startTournament(db, user, id); return "Kura çekildi, fikstür hazır.";
-      case "advance": await tournaments.advanceTournament(db, user, id); return "Aşama tamamlandı.";
+      case "start": await tournaments.startTournament(db, user, id); return "Kura çekildi, eşleşmeler hazır.";
+      case "finish": await tournaments.finishTournament(db, user, id); return "Turnuva tamamlandı.";
       case "broadcast": await tournaments.setBroadcast(db, user, id, text(form, "channel"), text(form, "caster") || null); return "Yayın bilgisi kaydedildi.";
       case "cancel": await tournaments.cancelTournament(db, user, id); return "Turnuva iptal edildi.";
       default: throw new UserError("Bilinmeyen işlem.");

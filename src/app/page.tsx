@@ -3,17 +3,15 @@ import Link from "next/link";
 import { RoleIcon } from "@/components/icons";
 import { Broadcast, FollowKick } from "@/components/broadcast";
 import { Lane as MinionLane } from "@/components/lane";
-import { LeagueTable, seriesText } from "@/components/tournament";
-import { Empty, Identity, Prize, Wanted, mainChampion, when } from "@/components/ui";
+import { Bracket, seriesText } from "@/components/tournament";
+import { Empty, Identity, Wanted, mainChampion, when } from "@/components/ui";
 import { getDb } from "@/db";
 import { getPerson, getTeam, getTournament, listPosts, liveMatch, listTournaments, myTeams } from "@/db/queries";
 import { MODES, ROLES, STATUSES, label } from "@/domain/options";
 import { KICK_CHANNEL } from "@/domain/kick";
 import { LANES, type Lane, lineup } from "@/domain/lineup";
-import { standings } from "@/domain/tournament";
 import { getUser } from "@/lib/auth";
 import { cardArt, mapArt, riotAssets } from "@/riot/assets";
-import { toResults } from "@/services/tournaments";
 
 /** Girişsiz ziyaretçinin gördüğü örnek kadro; destek yeri boş. */
 const SHOWCASE: Record<Lane, string | null> = { top: "Darius", jungle: "LeeSin", mid: "Ahri", adc: "Jinx", support: null };
@@ -21,9 +19,9 @@ const SHOWCASE: Record<Lane, string | null> = { top: "Darius", jungle: "LeeSin",
 export default async function Home() {
   const db = await getDb();
   const [user, list, { version }, live] = await Promise.all([getUser(), listTournaments(db), riotAssets(), liveMatch(db)]);
-  const featured = list.find((x) => ["league", "playoff"].includes(x.t.status)) ?? list.find((x) => x.t.status === "registration");
+  const featured = list.find((x) => x.t.status === "playoff") ?? list.find((x) => x.t.status === "registration");
   const [t, posts, me] = await Promise.all([featured ? getTournament(db, featured.t.id) : null, user ? listPosts(db) : [], user ? getPerson(db, user.id) : undefined]);
-  const names = new Map(t?.entries.map((e) => [e.id, e])), league = t?.matches.filter((m) => m.stage === "league") ?? [], next = t?.matches.find((m) => m.status === "ready");
+  const names = new Map(t?.entries.map((e) => [e.id, e])), running = t?.status === "playoff", next = t?.matches.find((m) => m.status === "ready");
   // Bağlı üye: ilk takımının kadrosu, takımı yoksa kendisi ve dört boş yer.
   const mine = me?.riot && user ? (await myTeams(db, user.id))[0] : undefined, team = mine ? await getTeam(db, mine.id) : null;
   const people = team?.members ?? (me?.riot ? [me] : []);
@@ -50,24 +48,22 @@ export default async function Home() {
     <div className="wrap">
       {live && <section className="section" id="canli"><div className="head"><h2>Şu an canlı</h2><Link href={`/turnuvalar/${live.tournamentId}`}>{live.tournament}</Link></div>
         <Broadcast channel={live.channel} caster={live.caster} live><p className="live-teams"><span>{live.home}</span><small>karşısında</small><span>{live.away}</span></p></Broadcast></section>}
-      {t && next && <section className="section"><div className="head"><h2>Sıradaki maç</h2><Link href={`/turnuvalar/${t.id}`}>{t.name} fikstürü</Link></div>
+      {t && next && <section className="section"><div className="head"><h2>Sıradaki maç</h2><Link href={`/turnuvalar/${t.id}`}>{t.name} sayfası</Link></div>
         <div className="versus"><div><span>Mavi taraf</span><br /><strong>{names.get(next.homeId!)?.name}</strong></div><b>VS</b><div><span>Kırmızı taraf</span><br /><strong>{names.get(next.awayId!)?.name}</strong></div></div>
         <MinionLane />
         <p className="meta" style={{ marginTop: 10 }}>{next.scheduledAt ? when(next.scheduledAt) : "Saati henüz belli değil"}, {seriesText(next.bestOf)}</p></section>}
-      <section className="section half">
-        <div><div className="head"><h2>{t ? t.name : "Turnuva"}</h2>{t && <span className="state on">{label(STATUSES, t.status)}</span>}</div>
-          {t && league.length > 0 ? <LeagueTable rows={standings(t.entries.map((e) => e.id), toResults(league))} entries={names} />
-            : t ? <p>{t.entries.length}/{t.maxTeams} takım kayıtlı, başlangıç {when(t.startsAt)}. <Link href={`/turnuvalar/${t.id}`}>Turnuva sayfası</Link></p>
-            : <Empty title="Planlanmış turnuva yok">Kayıt açılınca burada görünür. O zamana kadar <Link href="/takimlar">takımını kur</Link>.</Empty>}</div>
+      {t && running && <section className="section"><div className="head"><h2>{t.name}</h2><Link href={`/turnuvalar/${t.id}`}>Turnuva sayfası</Link></div>
+        <Bracket matches={t.matches} entries={names} viewer={null} open={false} casterId={null} /></section>}
+      <section className={running ? "section" : "section half"}>
+        {!running && <div><div className="head"><h2>{t ? t.name : "Turnuva"}</h2>{t && <span className="state on">{label(STATUSES, t.status)}</span>}</div>
+          {t ? <p>{t.entries.length}/{t.maxTeams} takım kayıtlı, başlangıç {when(t.startsAt)}. <Link href={`/turnuvalar/${t.id}`}>Turnuva sayfası</Link></p>
+            : <Empty title="Planlanmış turnuva yok">Kayıt açılınca burada görünür. O zamana kadar <Link href="/takimlar">takımını kur</Link>.</Empty>}</div>}
         <div><div className="head"><h2>Oyuncu arayanlar</h2>{user && <Link href="/ilanlar">Bütün ilanlar</Link>}</div>
           {!user ? <Empty title="İlanları üyeler görür">Riot ID&apos;ler topluluk içinde kalsın diye. <Link href="/giris">Giriş yap</Link>.</Empty>
             : posts.length ? <ul className="list">{posts.slice(0, 3).map((p) => <li key={p.post.id}><div><Identity riot={p.riot} name={p.name} /></div><div><span className="lobby-title">{label(MODES, p.post.mode)}</span><Wanted roles={p.post.roles} /></div></li>)}</ul>
             : <Empty title="Açık ilan yok">İlk lobiyi <Link href="/ilanlar">sen kur</Link>.</Empty>}</div>
       </section>
       {!live && <section className="section kick-strip"><div><h2>Maçlar Kick'te</h2><p>Turnuva maçları yorumla birlikte kick.com/{KICK_CHANNEL} kanalında yayınlanacak. Takip edersen yayın başlayınca haberin olur.</p></div><FollowKick channel={KICK_CHANNEL} primary /></section>}
-      <section className="section"><div className="head"><h2>Sezon puanı</h2><Link href="/kurallar">Kurallar</Link></div>
-        <Prize />
-        <p className="muted" style={{ marginTop: 18, maxWidth: "70ch" }}>Takımın bir turnuvayı bitirdiği sıraya göre kadrodaki herkes bu puanı alır. Profilindeki derece Riot&apos;tan gelir, turnuva puanı onu değiştirmez.</p></section>
     </div>
   </>;
 }

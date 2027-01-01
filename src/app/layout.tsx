@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export const viewport: Viewport = { themeColor: "#010a13", viewportFit: "cover" };
 export const metadata: Metadata = {
   title: { default: "AkdenizOS LoL", template: "%s · AkdenizOS LoL" },
-  description: "Akdeniz Üniversitesi'nin League of Legends oyuncuları: takım arkadaşı, 5v5 turnuva ve sezon sıralaması.",
+  description: "Akdeniz Üniversitesi'nin League of Legends oyuncuları: takım arkadaşı, 5v5 turnuvalar.",
 };
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
@@ -34,7 +34,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         </div></header>
         <main id="icerik">{children}</main>
         <footer className="foot"><div className="wrap">
-          <nav aria-label="Alt gezinme"><Link href="/kurallar">Kurallar ve puanlar</Link><Link href="/gizlilik">Gizlilik</Link><a href="https://github.com/AkdenizOS/tournament">GitHub</a><a href={kickUrl(KICK_CHANNEL)}>Kick</a><a href="https://akdenizos.org">akdenizos.org</a></nav>
+          <nav aria-label="Alt gezinme"><Link href="/kurallar">Kurallar</Link><Link href="/gizlilik">Gizlilik</Link><a href="https://github.com/AkdenizOS/tournament">GitHub</a><a href={kickUrl(KICK_CHANNEL)}>Kick</a><a href="https://akdenizos.org">akdenizos.org</a></nav>
           <p lang="en">AkdenizOS LoL isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
         </div></footer>
       </body>

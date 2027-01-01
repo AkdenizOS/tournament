@@ -2,37 +2,15 @@ import { lineup } from "@/domain/lineup";
 import { packPool } from "@/domain/pool";
 import { summarize } from "@/domain/stats";
 import { describe, expect, it } from "vitest";
-import { bracket, bracketPlacement, placementPoints, roundRobin, seriesPoints, standings, validScore } from "@/domain/tournament";
+import { bracket, bracketPlacement, placeName, roundName, validScore } from "@/domain/tournament";
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `t${i + 1}`);
 
-describe("lig fikstürü", () => {
-  it.each([4, 5, 7, 10])("%i takımda herkes herkesle bir kez oynar", (n) => {
-    const list = roundRobin(ids(n));
-    expect(new Set(list.map((m) => [m.home, m.away].sort().join("-"))).size).toBe((n * (n - 1)) / 2);
-    expect(list).toHaveLength((n * (n - 1)) / 2);
-    for (const round of new Set(list.map((m) => m.round))) {
-      const playing = list.filter((m) => m.round === round).flatMap((m) => [m.home, m.away]);
-      expect(new Set(playing).size).toBe(playing.length);
-    }
-  });
-});
-
-describe("skor ve puan", () => {
+describe("skor", () => {
   it("yalnızca tamamlanmış serileri kabul eder", () => {
     expect(validScore(3, 2, 1)).toBe(true);
     expect(validScore(1, 1, 0)).toBe(true);
     for (const [bo, a, b] of [[3, 1, 0], [3, 2, 2], [3, 3, 0], [1, 0, 0], [3, 2, -1], [3, 1.5, 2]] as const) expect(validScore(bo, a, b)).toBe(false);
-  });
-  it("net galibiyet 3-0, uzayan seri 2-1 puan verir", () => {
-    expect([seriesPoints(1, 1, 0), seriesPoints(1, 0, 1)]).toEqual([3, 0]);
-    expect([seriesPoints(3, 2, 0), seriesPoints(3, 0, 2)]).toEqual([3, 0]);
-    expect([seriesPoints(3, 2, 1), seriesPoints(3, 1, 2)]).toEqual([2, 1]);
-  });
-  it("eşit puanda önce ikili maça bakar", () => {
-    const r = (home: string, away: string, homeScore: number, awayScore: number) => ({ home, away, homeScore, awayScore, bestOf: 1 });
-    const table = standings(["a", "b", "c", "d"], [r("b", "a", 1, 0), r("a", "c", 1, 0), r("a", "d", 1, 0), r("b", "c", 1, 0), r("d", "b", 1, 0), r("c", "d", 1, 0)]);
-    expect(table.map((x) => x.id)).toEqual(["b", "a", "c", "d"]);
   });
 });
 
@@ -75,8 +53,9 @@ describe("eleme ağacı", () => {
     const first = bracket(ids(n)).filter((s) => s.round === 1).flatMap((s) => [s.home, s.away]).filter(Boolean);
     expect(first.sort()).toEqual(ids(n).sort());
   });
-  it("derece ve sezon puanı", () => {
+  it("dereceler ve tur adları", () => {
     expect([bracketPlacement(3, 3), bracketPlacement(3, 2), bracketPlacement(3, 1)]).toEqual([2, 3, 5]);
-    expect([1, 2, 3, 4, 5, 8, 9].map(placementPoints)).toEqual([100, 70, 45, 45, 25, 25, 10]);
+    expect([1, 2, 3, 5, 9].map(placeName)).toEqual(["Şampiyon", "Finalist", "Yarı finalist", "Çeyrek finalist", "Son 16"]);
+    expect([1, 2, 3].map((r) => roundName(3, r))).toEqual(["Çeyrek final", "Yarı final", "Final"]);
   });
 });

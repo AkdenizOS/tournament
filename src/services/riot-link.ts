@@ -92,6 +92,6 @@ export async function unlink(db: Db, userId: string) {
 export async function assertNotPlaying(db: Db, userId: string) {
   const [active] = await db.select({ name: tournaments.name }).from(entryPlayers)
     .innerJoin(tournaments, eq(tournaments.id, entryPlayers.tournamentId))
-    .where(and(eq(entryPlayers.userId, userId), inArray(tournaments.status, ["registration", "league", "playoff"])));
+    .where(and(eq(entryPlayers.userId, userId), inArray(tournaments.status, ["registration", "playoff"])));
   if (active) throw new UserError(`${active.name} kadrosundasın. Bu işlem turnuva bitince yapılabilir.`);
 }

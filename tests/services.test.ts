@@ -30,8 +30,8 @@ async function squad() {
   await db.insert(teamMembers).values(ids.slice(1).map((userId) => ({ teamId, userId })));
   return { teamId, captain: ids[0]!, ids };
 }
-async function tournament(format: "league" | "knockout" | "league_playoff", count: number, maxTeams = 10) {
-  const id = await T.createTournament(db, admin, { name: `Kupa ${++n}`, season: "Test", description: "", format, leagueBestOf: 1, playoffBestOf: 3, maxTeams, startsAt: new Date() });
+async function tournament(count: number, maxTeams = 8) {
+  const id = await T.createTournament(db, admin, { name: `Kupa ${++n}`, description: "", bestOf: 3, maxTeams, startsAt: new Date() });
   const squads = [];
   for (let i = 0; i < count; i++) {
     const s = await squad();
@@ -199,7 +199,7 @@ describe("takıma katılma", () => {
 
 describe("kayıt", () => {
   it("kaptan olmayanı, eksik kadroyu, bağsız oyuncuyu ve çift kaydı reddeder", async () => {
-    const { id, squads: [first] } = await tournament("league", 1);
+    const { id, squads: [first] } = await tournament(1);
     const s = await squad();
     await expect(T.registerTeam(db, member(s.ids[1]!), id, s.teamId, s.ids)).rejects.toThrow("kaptanı");
     await expect(T.registerTeam(db, member(s.captain), id, s.teamId, s.ids.slice(1))).rejects.toThrow("5 ila 7");
@@ -210,12 +210,12 @@ describe("kayıt", () => {
     expect(await db.select().from(entries).where(eq(entries.tournamentId, id))).toHaveLength(1);
   });
   it("20 oyuncudan azıyla ve yönetici olmadan başlamaz", async () => {
-    const { id, squads } = await tournament("league", 3);
+    const { id, squads } = await tournament(3);
     await expect(T.startTournament(db, admin, id)).rejects.toThrow("en az 4 takım");
     await expect(T.startTournament(db, member(squads[0]!.captain), id)).rejects.toThrow("yönetici");
   });
   it("turnuvadaki oyuncu hesabını silemez; kaptan takımdan ayrılamaz", async () => {
-    const { squads: [s] } = await tournament("league", 1);
+    const { squads: [s] } = await tournament(1);
     await expect(deleteMember(db, s!.ids[1]!)).rejects.toThrow("kadrosundasın");
     await expect(removeMember(db, s!.captain, s!.teamId, s!.captain)).rejects.toThrow("devret");
     await expect(removeMember(db, s!.ids[2]!, s!.teamId, s!.ids[1]!)).rejects.toThrow("kaptanı");
@@ -223,24 +223,25 @@ describe("kayıt", () => {
 });
 
 describe("turnuva akışı", () => {
-  it("lig + playoff baştan sona oynanır ve puanlar yazılır", async () => {
-    const { id } = await tournament("league_playoff", 5);
+  it("8 takım çeyrek final, yarı final ve final oynar", async () => {
+    const { id } = await tournament(8);
     await T.startTournament(db, admin, id);
-    expect(await games(id)).toHaveLength(10);
-    await expect(T.advanceTournament(db, admin, id)).rejects.toThrow("bütün maçlar");
-    for (const m of await games(id)) await T.resolveMatch(db, admin, m.id, 1, 0);
-    await T.advanceTournament(db, admin, id);
-    const playoff = async () => (await games(id)).filter((m) => m.stage === "playoff");
-    expect(await playoff()).toHaveLength(3);
-    for (const round of [1, 2]) for (const m of (await playoff()).filter((x) => x.round === round)) await T.resolveMatch(db, admin, m.id, 2, 1);
-    await T.advanceTournament(db, admin, id);
+    expect((await games(id)).map((m) => m.round).sort()).toEqual([1, 1, 1, 1, 2, 2, 3]);
+    await expect(T.finishTournament(db, admin, id)).rejects.toThrow("bütün maçlar");
+    for (const round of [1, 2, 3]) {
+      const now = (await games(id)).filter((m) => m.round === round);
+      expect(now.every((m) => m.status === "ready")).toBe(true);
+      for (const m of now) await T.resolveMatch(db, admin, m.id, 2, 1);
+    }
+    const final = (await games(id)).find((m) => m.round === 3)!;
+    await T.finishTournament(db, admin, id);
     const done = await db.select().from(entries).where(eq(entries.tournamentId, id));
-    expect(done.map((e) => e.placement).sort()).toEqual([1, 2, 3, 3, 5]);
-    expect(done.map((e) => e.points).sort((a, b) => b - a)).toEqual([100, 70, 45, 45, 25]);
+    expect(done.map((e) => e.placement).sort()).toEqual([1, 2, 3, 3, 5, 5, 5, 5]);
+    expect(done.find((e) => e.placement === 1)!.id).toBe(final.homeId);
     expect((await db.select().from(tournaments).where(eq(tournaments.id, id)))[0]!.status).toBe("finished");
   });
   it("sonuç rakip kaptanın onayıyla kesinleşir, itiraz yöneticiye gider", async () => {
-    const { id, squads } = await tournament("knockout", 4);
+    const { id, squads } = await tournament(4);
     await T.startTournament(db, admin, id);
     const list = await db.select().from(entries).where(eq(entries.tournamentId, id));
     const captain = (entryId: string | null) => member(squads.find((s) => s.teamId === list.find((e) => e.id === entryId)!.teamId)!.captain);
@@ -260,7 +261,7 @@ describe("turnuva akışı", () => {
     await expect(T.resolveMatch(db, admin, m1!.id, 0, 2)).rejects.toThrow("Sonraki maçın");
   });
   it("aynı anda tek maç canlıdır, yorumcu açar, sonuç kesinleşince kapanır", async () => {
-    const { id, squads } = await tournament("league", 4), caster = await person(false);
+    const { id, squads } = await tournament(4), caster = await person(false);
     await T.startTournament(db, admin, id);
     const [a, b] = await games(id), live = async () => (await games(id)).filter((m) => m.live).map((m) => m.id);
     await expect(T.setLive(db, member(caster), a!.id, true)).rejects.toThrow("yorumcu");
@@ -272,7 +273,7 @@ describe("turnuva akışı", () => {
     await T.setLive(db, member(caster), b!.id, true);
     expect(await live()).toEqual([b!.id]);
     await expect(T.setLive(db, member(squads[0]!.captain), b!.id, false)).rejects.toThrow("yorumcu");
-    await T.resolveMatch(db, admin, b!.id, 1, 0);
+    await T.resolveMatch(db, admin, b!.id, 2, 0);
     expect(await live()).toEqual([]);
     await expect(T.setLive(db, admin, b!.id, true)).rejects.toThrow("alınamaz");
     await T.setLive(db, admin, a!.id, true);
@@ -281,10 +282,10 @@ describe("turnuva akışı", () => {
     await expect(T.setLive(db, admin, a!.id, true)).rejects.toThrow("Kick kanalını");
   });
   it("6 takımlı elemede bay geçenlerle tamamlanır", async () => {
-    const { id } = await tournament("knockout", 6, 16);
+    const { id } = await tournament(6, 16);
     await T.startTournament(db, admin, id);
     for (const round of [1, 2, 3]) for (const m of (await games(id)).filter((x) => x.round === round && x.status === "ready")) await T.resolveMatch(db, admin, m.id, 2, 0);
-    await T.advanceTournament(db, admin, id);
+    await T.finishTournament(db, admin, id);
     expect((await db.select().from(entries).where(eq(entries.tournamentId, id))).map((e) => e.placement).sort()).toEqual([1, 2, 3, 3, 5, 5]);
   });
 });

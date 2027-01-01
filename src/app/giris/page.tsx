@@ -10,7 +10,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const visitor = await getVisitor(), { error } = await searchParams;
   if (visitor) redirect(visitor.approved ? "/" : "/katil");
   return <><PageHead title="Giriş yap" art={{ id: "Shen" }}>İlk kez geliyorsan da buradan başla.</PageHead><div className="wrap"><div className="narrow stack">
-    {error && <p role="alert" className="message error">{error === "access_denied" ? "Google girişinden vazgeçtin." : "Google girişi tamamlanamadı. Tekrar dene."}</p>}
+    {error && <p role="alert" className="message error">{error === "access_denied" ? "Google girişinden vazgeçtin." : error === "state_mismatch" ? "Bu giriş yarım kalmış ya da süresi dolmuş. Aşağıdaki düğmeyle yeniden başla." : "Google girişi tamamlanamadı. Tekrar dene."}</p>}
     {googleLogin() ? <GoogleButton /> : <Empty title="Giriş henüz açılmadı">Google ayarları eksik.</Empty>}
     <p className="muted">Devam edince <Link href="/gizlilik">gizlilik açıklaması</Link> geçerli olur.</p></div></div></>;
 }

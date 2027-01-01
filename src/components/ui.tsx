@@ -2,7 +2,6 @@
 import Link from "next/link";
 import type { profiles, riotAccounts } from "@/db/schema";
 import { ROLES, label, rankText } from "@/domain/options";
-import { PLACEMENT_POINTS } from "@/domain/tournament";
 import { cardArt, iconUrl, riotAssets, spriteStyle, wideArt } from "@/riot/assets";
 import { RankGem, RoleIcon } from "./icons";
 
@@ -52,9 +51,6 @@ export async function Identity({ riot, name }: { riot: Riot | null; name: string
 export async function Face({ championId, name, lead }: { championId: number | null | undefined; name: string; lead?: boolean }) {
   const { version, champions } = await riotAssets(), c = championId ? champions[championId] : undefined;
   return <span className={lead ? "face-dot lead" : "face-dot"} role="img" aria-label={name} title={name}>{c ? <i style={spriteStyle(version, c.sprite)} /> : <b aria-hidden>{name.slice(0, 1).toLocaleUpperCase("tr")}</b>}</span>;
-}
-export function Prize() {
-  return <ul className="prize">{PLACEMENT_POINTS.map((p) => <li key={p.label}><b style={{ "--h": `${50 + p.points * 1.3}px` } as React.CSSProperties}>{p.points}</b>{p.label}</li>)}</ul>;
 }
 export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
   return <div className="empty"><strong>{title}</strong>{children && <p>{children}</p>}</div>;

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAV_ICONS } from "./icons";
 
-const LINKS = [["/turnuvalar", "Turnuvalar", "cup"], ["/ilanlar", "Oyun bul", "swords"], ["/oyuncular", "Oyuncular", "helm"], ["/takimlar", "Takımlar", "shield"], ["/siralama", "Sıralama", "steps"]] as const;
+const LINKS = [["/turnuvalar", "Turnuvalar", "cup"], ["/ilanlar", "Oyun bul", "swords"], ["/oyuncular", "Oyuncular", "helm"], ["/takimlar", "Takımlar", "shield"]] as const;
 /** Masaüstünde üstte, telefonda başparmağın altında. */
 export function Nav({ teamRequests, live }: { teamRequests: number; live: boolean }) {
   const path = usePathname();

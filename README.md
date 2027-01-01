@@ -7,9 +7,8 @@ Akdeniz Üniversitesi'nin League of Legends oyuncuları için oyun arkadaşı bu
 - **Oyun bul:** moda ve role göre ilan, istek ve kabul. Kabulden sonra oyuncular birbirini Riot ID ile ekler.
 - **Takımlar:** oyuncu katılma isteği gönderir, kaptan onaylar. Kaptanlık devredilebilir.
 - **İstatistikler:** oyuncu sayfasında bütün şampiyon ustalıkları, son maçlar, KDA ve galibiyet oranı. Riot'tan yarım saatte bir yenilenir.
-- **Turnuvalar:** lig, eleme veya lig + playoff. Sonucu bir kaptan girer, rakibi onaylar, itirazı yönetici çözer.
+- **Turnuvalar:** 4, 8 veya 16 takımlık eleme: çeyrek final, yarı final, final. Sonucu bir kaptan girer, rakibi onaylar, itirazı yönetici çözer.
 - **Yayın:** turnuvanın Kick kanalı, yorumcusu ve canlı maç işareti. Varsayılan kanal `src/domain/kick.ts` içinde.
-- **Sezon sıralaması:** turnuva derecesine göre puan.
 
 ## Çalıştırma
 
@@ -50,7 +49,7 @@ Kaynak: [genel politika](https://developer.riotgames.com/policies/general), [por
 | --- | --- |
 | Geliştirme anahtarı 24 saatte kapanır. Kişisel anahtar yalnızca küçük, kapalı topluluk içindir. | Kayıt topluluk koduyla, oyuncu bilgileri üyelere açık. Herkese açmadan önce production anahtarı gerekir. |
 | Riot ile giriş (RSO) ve Tournament API yalnızca production anahtarıyla verilir; başvuruda çalışan prototip beklenir. | Şimdilik Riot ID beyanı, anlaşmazlıkta simge kontrolü ve kaptan onayı var. Simge yöntemi Riot dokümanında geçmiyor; başvuruda belirt, RSO gelince değiştir. |
-| MMR/ELO hesaplayan veya resmi derecenin yerine geçen sistem yasak. | Puan yalnızca turnuva derecesinden gelir. Kura rastgele çekilir. |
+| MMR/ELO hesaplayan veya resmi derecenin yerine geçen sistem yasak. | Sitede puan sistemi yok. Kura rastgele çekilir. |
 | Turnuvada en az 20 katılımcı; kumar yok. | 4 takım ve 20 oyuncu olmadan başlamaz. Katılım ücretsiz. |
 | Yasal uyarı görünür olmalı. | Her sayfanın altında. |
 

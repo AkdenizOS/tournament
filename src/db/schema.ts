@@ -167,16 +167,12 @@ export const teamRequests = pgTable("team_requests", {
 }, (t) => [unique().on(t.teamId, t.userId), index().on(t.userId)]);
 
 // --- Turnuvalar ---
-export type Format = "league" | "knockout" | "league_playoff";
-export type TournamentStatus = "registration" | "league" | "playoff" | "finished" | "cancelled";
+export type TournamentStatus = "registration" | "playoff" | "finished" | "cancelled";
 export const tournaments = pgTable("tournaments", {
   id: id(),
   name: text("name").notNull().unique(),
-  season: text("season").notNull(),
   description: text("description").notNull().default(""),
-  format: text("format").$type<Format>().notNull(),
-  leagueBestOf: integer("league_best_of").notNull().default(1),
-  playoffBestOf: integer("playoff_best_of").notNull().default(3),
+  bestOf: integer("playoff_best_of").notNull().default(3),
   maxTeams: integer("max_teams").notNull(),
   status: text("status").$type<TournamentStatus>().notNull().default("registration"),
   startsAt: at("starts_at").notNull(),
@@ -192,7 +188,6 @@ export const entries = pgTable("entries", {
   teamId: text("team_id").notNull().references(() => teams.id),
   seed: integer("seed"),
   placement: integer("placement"),
-  points: integer("points").notNull().default(0),
   createdAt: createdAt(),
 }, (t) => [unique().on(t.tournamentId, t.teamId)]);
 export const entryPlayers = pgTable("entry_players", {
@@ -206,7 +201,6 @@ export type MatchStatus = "waiting" | "ready" | "reported" | "disputed" | "confi
 export const matches = pgTable("matches", {
   id: id(),
   tournamentId: text("tournament_id").notNull().references(() => tournaments.id, { onDelete: "cascade" }),
-  stage: text("stage").$type<"league" | "playoff">().notNull(),
   round: integer("round").notNull(),
   position: integer("position").notNull(),
   bestOf: integer("best_of").notNull(),
@@ -219,4 +213,4 @@ export const matches = pgTable("matches", {
   scheduledAt: at("scheduled_at"),
   lobbyCode: text("lobby_code").notNull().default(""),
   live: boolean("live").notNull().default(false),
-}, (t) => [unique().on(t.tournamentId, t.stage, t.round, t.position)]);
+}, (t) => [unique().on(t.tournamentId, t.round, t.position)]);

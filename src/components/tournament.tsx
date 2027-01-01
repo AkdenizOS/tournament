@@ -1,6 +1,6 @@
 import { matchAction } from "@/actions";
 import type { matches } from "@/db/schema";
-import { type Row, roundName } from "@/domain/tournament";
+import { roundName } from "@/domain/tournament";
 import { ActionForm } from "./action-form";
 import { inputDate, when } from "./ui";
 
@@ -51,14 +51,6 @@ export function MatchCard({ match, entries, viewer, open, casterId }: CardProps 
       </div>
     </article>
   );
-}
-
-export function LeagueTable({ rows, entries, qualify = 0 }: { rows: Row[]; entries: Map<string, Entry>; qualify?: number }) {
-  return <div className="scroll"><table>
-    <thead><tr><th>Takım</th><th className="num"><abbr title="Oynanan">O</abbr></th><th className="num"><abbr title="Galibiyet">G</abbr></th><th className="num"><abbr title="Mağlubiyet">M</abbr></th><th className="num"><abbr title="Oyun averajı">Av</abbr></th><th className="num">Puan</th></tr></thead>
-    <tbody>{rows.map((r, i) => { const diff = r.gamesWon - r.gamesLost; return <tr key={r.id} className={i < qualify ? "in" : undefined}>
-      <td><i>{i + 1}</i>{entries.get(r.id)?.name}</td><td className="num">{r.played}</td><td className="num">{r.won}</td><td className="num">{r.lost}</td><td className="num">{diff > 0 ? "+" : ""}{diff}</td><td className="num pts">{r.points}</td></tr>; })}</tbody>
-  </table></div>;
 }
 
 export function Bracket({ matches: list, ...rest }: CardProps & { matches: Match[] }) {

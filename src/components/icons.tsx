@@ -16,7 +16,6 @@ export const NAV_ICONS = {
   swords: <svg {...line}><path d="M4 3l12 12M20 3L8 15M4 3v4M20 3v4M13 18l5-5M11 18l-5-5M16 16l4 5M8 16l-4 5" /></svg>,
   helm: <svg {...line}><path d="M12 2c5 2 7 5 7 10v6l-5 4v-8l4-3M12 2C7 4 5 7 5 12v6l5 4v-8l-4-3M12 2v9" /></svg>,
   shield: <svg {...line}><path d="M12 2l8 3v7c0 5-4 8-8 10-4-2-8-5-8-10V5zM12 7v10M8 11h8" /></svg>,
-  steps: <svg {...line}><path d="M3 21v-7h6v7M9 21V6h6v15M15 21V11h6v10M2 21h20" /></svg>,
 };
 /** Derece taşı. Kademe yükseldikçe kanat eklenir. */
 const TIERS = ["iron", "bronze", "silver", "gold", "platinum", "emerald", "diamond", "master", "grandmaster", "challenger"];

@@ -101,7 +101,7 @@ export async function getTeam(db: Db, id: string) {
   const [members, history] = await Promise.all([
     db.select(person).from(teamMembers).innerJoin(user, eq(user.id, teamMembers.userId)).leftJoin(riotAccounts, eq(riotAccounts.userId, user.id))
       .leftJoin(profiles, eq(profiles.userId, user.id)).where(eq(teamMembers.teamId, id)).orderBy(asc(teamMembers.joinedAt)),
-    db.select({ id: tournaments.id, name: tournaments.name, status: tournaments.status, placement: entries.placement, points: entries.points })
+    db.select({ id: tournaments.id, name: tournaments.name, status: tournaments.status, placement: entries.placement })
       .from(entries).innerJoin(tournaments, eq(tournaments.id, entries.tournamentId)).where(eq(entries.teamId, id)).orderBy(desc(tournaments.startsAt)),
   ]);
   return { ...team, members, history };
@@ -110,14 +110,14 @@ export async function getTeam(db: Db, id: string) {
 export async function listTournaments(db: Db) {
   return db.select({ t: tournaments, tags: sql<string[]>`coalesce(array_agg(${teams.tag} order by ${entries.createdAt}) filter (where ${teams.id} is not null), '{}')` }).from(tournaments)
     .leftJoin(entries, eq(entries.tournamentId, tournaments.id)).leftJoin(teams, eq(teams.id, entries.teamId))
-    .groupBy(tournaments.id).orderBy(sql`array_position(array['registration','league','playoff','finished','cancelled'], ${tournaments.status})`, desc(tournaments.startsAt));
+    .groupBy(tournaments.id).orderBy(sql`array_position(array['registration','playoff','finished','cancelled'], ${tournaments.status})`, desc(tournaments.startsAt));
 }
 export async function getTournament(db: Db, id: string) {
   const [t] = await db.select().from(tournaments).where(eq(tournaments.id, id));
   if (!t) return null;
   const [caster, entryRows, players, matchRows] = await Promise.all([
     t.casterId ? db.select({ name: user.name }).from(user).where(eq(user.id, t.casterId)).then((r) => r[0]?.name ?? null) : null,
-    db.select({ id: entries.id, seed: entries.seed, placement: entries.placement, points: entries.points, teamId: teams.id, name: teams.name, tag: teams.tag, captainId: teams.captainId })
+    db.select({ id: entries.id, seed: entries.seed, placement: entries.placement, teamId: teams.id, name: teams.name, tag: teams.tag, captainId: teams.captainId })
       .from(entries).innerJoin(teams, eq(teams.id, entries.teamId)).where(eq(entries.tournamentId, id)).orderBy(asc(entries.seed), asc(entries.createdAt)),
     db.select({ entryId: entryPlayers.entryId, userId: user.id, name: user.name, gameName: riotAccounts.gameName, tagLine: riotAccounts.tagLine }).from(entryPlayers)
       .leftJoin(user, eq(user.id, entryPlayers.userId)).leftJoin(riotAccounts, eq(riotAccounts.userId, user.id)).where(eq(entryPlayers.tournamentId, id)),
@@ -132,26 +132,10 @@ export async function liveMatch(db: Db) {
   const [row] = await db.select({ tournamentId: tournaments.id, tournament: tournaments.name, channel: tournaments.kickChannel, caster: user.name, home: home.name, away: away.name }).from(matches)
     .innerJoin(tournaments, eq(tournaments.id, matches.tournamentId)).innerJoin(homeEntry, eq(homeEntry.id, matches.homeId)).innerJoin(awayEntry, eq(awayEntry.id, matches.awayId))
     .innerJoin(home, eq(home.id, homeEntry.teamId)).innerJoin(away, eq(away.id, awayEntry.teamId)).leftJoin(user, eq(user.id, tournaments.casterId))
-    .where(and(eq(matches.live, true), inArray(tournaments.status, ["league", "playoff"]), ne(tournaments.kickChannel, ""))).limit(1);
+    .where(and(eq(matches.live, true), eq(tournaments.status, "playoff"), ne(tournaments.kickChannel, ""))).limit(1);
   return row;
 }
 /** Yorumcu seçimi için; yalnızca yönetici sayfasında kullanılır. */
 export async function memberNames(db: Db) {
   return db.select({ id: user.id, name: user.name }).from(user).where(eq(user.approved, true)).orderBy(asc(user.name)).limit(500);
-}
-export async function seasons(db: Db) {
-  const rows = await db.select({ season: tournaments.season }).from(tournaments).groupBy(tournaments.season).orderBy(desc(sql`max(${tournaments.startsAt})`));
-  return rows.map((r) => r.season);
-}
-export async function seasonTable(db: Db, season: string) {
-  const finished = and(eq(tournaments.season, season), eq(tournaments.status, "finished"));
-  const total = sql<number>`sum(${entries.points})::int`, best = sql<number>`min(${entries.placement})::int`, played = count(entries.id);
-  const [byTeam, byPlayer] = await Promise.all([
-    db.select({ id: teams.id, name: teams.name, points: total, best, played }).from(entries).innerJoin(tournaments, eq(tournaments.id, entries.tournamentId))
-      .innerJoin(teams, eq(teams.id, entries.teamId)).where(finished).groupBy(teams.id).orderBy(desc(total), asc(best), asc(teams.name)),
-    db.select({ id: user.id, name: user.name, points: total, best, played }).from(entryPlayers).innerJoin(entries, eq(entries.id, entryPlayers.entryId))
-      .innerJoin(tournaments, eq(tournaments.id, entries.tournamentId)).innerJoin(user, eq(user.id, entryPlayers.userId))
-      .where(finished).groupBy(user.id).orderBy(desc(total), asc(best), asc(user.name)).limit(100),
-  ]);
-  return { byTeam, byPlayer };
 }

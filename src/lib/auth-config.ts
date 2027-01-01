@@ -22,5 +22,7 @@ export const createAuth = (db: Db, { baseURL, secret, google, plugins = [] }: Op
       update: { before: async (account) => ({ data: { ...account, ...withoutTokens } }) },
     },
   },
+  // Google sayfasında oyalanana da yetsin; sunucudaki kayıt da 10 dakika geçerli.
+  advanced: { cookies: { state: { attributes: { maxAge: 600 } } } },
   onAPIError: { errorURL: `${baseURL}/giris` },
 });

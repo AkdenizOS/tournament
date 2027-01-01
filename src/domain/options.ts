@@ -1,7 +1,6 @@
 export const ROLES = { top: "Üst", jungle: "Orman", mid: "Orta", adc: "Nişancı", support: "Destek", fill: "Fark etmez" } as const;
 export const MODES = { solo: "Tek/Çift", flex: "Esnek", normal: "Normal", aram: "ARAM", custom: "Özel 5v5" } as const;
-export const FORMATS = { league: "Lig", knockout: "Eleme", league_playoff: "Lig + playoff" } as const;
-export const STATUSES = { registration: "Kayıt açık", league: "Lig oynanıyor", playoff: "Eleme turları", finished: "Bitti", cancelled: "İptal" } as const;
+export const STATUSES = { registration: "Kayıt açık", playoff: "Maçlar oynanıyor", finished: "Bitti", cancelled: "İptal" } as const;
 export const TIERS = {
   IRON: "Demir", BRONZE: "Bronz", SILVER: "Gümüş", GOLD: "Altın", PLATINUM: "Platin", EMERALD: "Zümrüt",
   DIAMOND: "Elmas", MASTER: "Ustalık", GRANDMASTER: "Üstatlık", CHALLENGER: "Şampiyonluk",

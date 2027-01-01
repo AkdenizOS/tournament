@@ -1,11 +1,10 @@
-import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import { entries, entryPlayers, matches, riotAccounts, teamMembers, teams, tournaments, user } from "@/db/schema";
 import { parseKick } from "@/domain/kick";
-import { FORMATS } from "@/domain/options";
 import {
-  MAX_ROSTER, MIN_PLAYERS, MIN_TEAMS, PLAYOFF_TEAMS, TEAM_SIZE, bracket, bracketPlacement, nextSlot, placementPoints, roundRobin, standings, validScore,
+  BRACKET_SIZES, MAX_ROSTER, MIN_PLAYERS, MIN_TEAMS, TEAM_SIZE, bracket, bracketPlacement, nextSlot, validScore,
 } from "@/domain/tournament";
 import { UserError } from "@/lib/errors";
 
@@ -15,14 +14,11 @@ type Tournament = typeof tournaments.$inferSelect;
 
 export const tournamentInput = z.object({
   name: z.string().trim().min(4, "Ad en az 4 karakter olmalı.").max(60),
-  season: z.string().trim().min(3, "Sezon adını yaz.").max(30),
   description: z.string().trim().max(1000),
-  format: z.enum(Object.keys(FORMATS) as [keyof typeof FORMATS]),
-  leagueBestOf: z.coerce.number().refine((n) => n === 1 || n === 3, "Lig maçı 1 veya 3 oyun olabilir."),
-  playoffBestOf: z.coerce.number().refine((n) => [1, 3, 5].includes(n), "Eleme maçı 1, 3 veya 5 oyun olabilir."),
-  maxTeams: z.coerce.number().int().min(MIN_TEAMS).max(16),
+  bestOf: z.coerce.number().refine((n) => [1, 3, 5].includes(n), "Maçlar 1, 3 veya 5 oyun olabilir."),
+  maxTeams: z.coerce.number().refine((n) => BRACKET_SIZES.some((size) => size === n), "Turnuva 4, 8 veya 16 takımlık olabilir."),
   startsAt: z.date("Geçerli bir başlangıç tarihi seç."),
-}).refine((t) => t.format === "knockout" || t.maxTeams <= 10, "Lig aşamasında en fazla 10 takım olabilir.");
+});
 
 function requireAdmin(actor: Actor) {
   if (actor.role !== "admin") throw new UserError("Bu işlem için yönetici olmalısın.");
@@ -71,14 +67,7 @@ export async function withdrawTeam(db: Db, actor: Actor, entryId: string) {
   });
 }
 
-async function createPlayoff(tx: Db, t: Tournament, seeded: string[]) {
-  await tx.insert(matches).values(bracket(seeded).map((s) => ({
-    tournamentId: t.id, stage: "playoff" as const, round: s.round, position: s.position, bestOf: t.playoffBestOf,
-    homeId: s.home, awayId: s.away, status: s.bye ? "bye" as const : s.home && s.away ? "ready" as const : "waiting" as const,
-  })));
-}
-
-/** Kura çeker ve fikstürü oluşturur. */
+/** Rastgele kura çeker ve eleme ağacını kurar. */
 export async function startTournament(db: Db, actor: Actor, tournamentId: string) {
   requireAdmin(actor);
   await db.transaction(async (tx) => {
@@ -94,58 +83,35 @@ export async function startTournament(db: Db, actor: Actor, tournamentId: string
       [draw[i], draw[j]] = [draw[j]!, draw[i]!];
     }
     for (const [i, id] of draw.entries()) await tx.update(entries).set({ seed: i + 1 }).where(eq(entries.id, id));
-    if (t.format === "knockout") {
-      await createPlayoff(tx, t, draw);
-    } else {
-      await tx.insert(matches).values(roundRobin(draw).map((p) => ({
-        tournamentId: t.id, stage: "league" as const, round: p.round, position: p.position, bestOf: t.leagueBestOf,
-        homeId: p.home, awayId: p.away, status: "ready" as const,
-      })));
-    }
-    await tx.update(tournaments).set({ status: t.format === "knockout" ? "playoff" : "league" }).where(eq(tournaments.id, t.id));
+    await tx.insert(matches).values(bracket(draw).map((slot) => ({
+      tournamentId: t.id, round: slot.round, position: slot.position, bestOf: t.bestOf,
+      homeId: slot.home, awayId: slot.away, status: slot.bye ? "bye" as const : slot.home && slot.away ? "ready" as const : "waiting" as const,
+    })));
+    await tx.update(tournaments).set({ status: "playoff" }).where(eq(tournaments.id, t.id));
   });
 }
 
 export async function cancelTournament(db: Db, actor: Actor, tournamentId: string) {
   requireAdmin(actor);
   await db.transaction(async (tx) => {
-    await lockTournament(tx, tournamentId, "registration", "league", "playoff");
+    await lockTournament(tx, tournamentId, "registration", "playoff");
     await tx.update(tournaments).set({ status: "cancelled" }).where(eq(tournaments.id, tournamentId));
   });
 }
 
-export const toResults = (list: Match[]) => list.filter((m) => m.status === "confirmed" && m.homeId && m.awayId)
-  .map((m) => ({ home: m.homeId!, away: m.awayId!, homeScore: m.homeScore!, awayScore: m.awayScore!, bestOf: m.bestOf }));
-
-async function leagueTable(tx: Db, tournamentId: string, list: Match[]) {
-  const ids = await tx.select({ id: entries.id }).from(entries).where(eq(entries.tournamentId, tournamentId)).orderBy(asc(entries.seed));
-  return standings(ids.map((e) => e.id), toResults(list));
-}
-
-/** Aşamayı kapatır: lig biter ve playoff kurulur ya da turnuva biter ve sezon puanları yazılır. */
-export async function advanceTournament(db: Db, actor: Actor, tournamentId: string) {
+/** Final sonuçlanınca turnuvayı kapatır ve dereceleri yazar. Kapanana kadar yönetici sonucu düzeltebilir. */
+export async function finishTournament(db: Db, actor: Actor, tournamentId: string) {
   requireAdmin(actor);
   await db.transaction(async (tx) => {
-    const t = await lockTournament(tx, tournamentId, "league", "playoff");
+    const t = await lockTournament(tx, tournamentId, "playoff");
     const all = await tx.select().from(matches).where(eq(matches.tournamentId, t.id));
-    const stage = all.filter((m) => m.stage === t.status);
-    if (stage.some((m) => m.status !== "confirmed" && m.status !== "bye")) throw new UserError("Önce bu aşamadaki bütün maçlar sonuçlanmalı.");
-    const league = all.filter((m) => m.stage === "league");
-    if (t.status === "league" && t.format === "league_playoff") {
-      await createPlayoff(tx, t, (await leagueTable(tx, t.id, league)).slice(0, PLAYOFF_TEAMS).map((r) => r.id));
-      await tx.update(tournaments).set({ status: "playoff" }).where(eq(tournaments.id, t.id));
-      return;
+    if (all.some((m) => m.status !== "confirmed" && m.status !== "bye")) throw new UserError("Önce bütün maçlar sonuçlanmalı.");
+    const rounds = Math.max(...all.map((m) => m.round));
+    for (const m of all.filter((x) => x.status === "confirmed")) {
+      const homeWon = m.homeScore! > m.awayScore!, loser = homeWon ? m.awayId! : m.homeId!, winner = homeWon ? m.homeId! : m.awayId!;
+      await tx.update(entries).set({ placement: bracketPlacement(rounds, m.round) }).where(eq(entries.id, loser));
+      if (m.round === rounds) await tx.update(entries).set({ placement: 1 }).where(eq(entries.id, winner));
     }
-    const place = new Map<string, number>();
-    if (league.length) (await leagueTable(tx, t.id, league)).forEach((row, i) => place.set(row.id, i + 1));
-    const playoff = all.filter((m) => m.stage === "playoff" && m.status === "confirmed");
-    const rounds = Math.max(0, ...playoff.map((m) => m.round));
-    for (const m of playoff) {
-      const homeWon = m.homeScore! > m.awayScore!;
-      place.set((homeWon ? m.awayId : m.homeId)!, bracketPlacement(rounds, m.round));
-      if (m.round === rounds) place.set((homeWon ? m.homeId : m.awayId)!, 1);
-    }
-    for (const [id, placement] of place) await tx.update(entries).set({ placement, points: placementPoints(placement) }).where(eq(entries.id, id));
     await tx.update(tournaments).set({ status: "finished" }).where(eq(tournaments.id, t.id));
   });
 }
@@ -154,7 +120,7 @@ export async function advanceTournament(db: Db, actor: Actor, tournamentId: stri
 async function openMatch(tx: Db, actor: Actor, matchId: string) {
   const [found] = await tx.select().from(matches).where(eq(matches.id, matchId));
   if (!found) throw new UserError("Maç bulunamadı.");
-  const t = await lockTournament(tx, found.tournamentId, found.stage);
+  const t = await lockTournament(tx, found.tournamentId, "playoff");
   const [match] = await tx.select().from(matches).where(eq(matches.id, matchId)).for("update");
   const sides = [match!.homeId, match!.awayId].filter((x): x is string => !!x);
   const [side] = sides.length ? await tx.select({ id: entries.id }).from(entries).innerJoin(teams, eq(teams.id, entries.teamId))
@@ -164,10 +130,9 @@ async function openMatch(tx: Db, actor: Actor, matchId: string) {
 
 async function confirm(tx: Db, match: Match, homeScore: number, awayScore: number) {
   await tx.update(matches).set({ homeScore, awayScore, status: "confirmed", live: false }).where(eq(matches.id, match.id));
-  if (match.stage !== "playoff") return;
   const next = nextSlot(match.round, match.position);
   const [target] = await tx.select().from(matches).where(and(
-    eq(matches.tournamentId, match.tournamentId), eq(matches.stage, "playoff"), eq(matches.round, next.round), eq(matches.position, next.position)));
+    eq(matches.tournamentId, match.tournamentId), eq(matches.round, next.round), eq(matches.position, next.position)));
   if (!target) return;
   if (!["waiting", "ready"].includes(target.status)) throw new UserError("Sonraki maçın sonucu girilmiş. Bu sonuç artık değiştirilemez.");
   const winner = homeScore > awayScore ? match.homeId : match.awayId;
@@ -213,7 +178,7 @@ export async function setBroadcast(db: Db, actor: Actor, tournamentId: string, c
   if (kickChannel === null) throw new UserError("Kick adresini kick.com/kanal biçiminde yaz.");
   if (casterId && !(await db.select({ id: user.id }).from(user).where(eq(user.id, casterId))).length) throw new UserError("Yorumcu bulunamadı.");
   await db.transaction(async (tx) => {
-    await lockTournament(tx, tournamentId, "registration", "league", "playoff");
+    await lockTournament(tx, tournamentId, "registration", "playoff");
     await tx.update(tournaments).set({ kickChannel, casterId }).where(eq(tournaments.id, tournamentId));
     if (!kickChannel) await tx.update(matches).set({ live: false }).where(eq(matches.tournamentId, tournamentId));
   });

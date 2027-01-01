@@ -16,6 +16,7 @@ const cookies = (res: Response) => res.headers.getSetCookie().map((c) => c.split
 /** Google'ın jeton yanıtını taklit ederek girişi baştan sona yürütür. */
 async function login(auth: ReturnType<typeof make>, email: string, extra: Record<string, string> = {}) {
   const start = await auth.api.signInSocial({ body: { provider: "google", callbackURL: "/giris", errorCallbackURL: "/giris" }, asResponse: true });
+  expect(start.headers.getSetCookie().find((c) => c.includes("state="))).toContain("Max-Age=600");
   const url = new URL((await start.json() as { url: string }).url);
   const part = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);

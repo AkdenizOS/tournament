@@ -93,7 +93,7 @@ export async function transferCaptain(db: Db, actorId: string, teamId: string, m
 export async function archiveTeam(db: Db, actorId: string, teamId: string) {
   await ownTeam(db, actorId, teamId);
   const [active] = await db.select({ id: entries.id }).from(entries).innerJoin(tournaments, eq(tournaments.id, entries.tournamentId))
-    .where(and(eq(entries.teamId, teamId), inArray(tournaments.status, ["registration", "league", "playoff"])));
+    .where(and(eq(entries.teamId, teamId), inArray(tournaments.status, ["registration", "playoff"])));
   if (active) throw new UserError("Takım bir turnuvada. Turnuva bitince kapatabilirsin.");
   await db.transaction(async (tx) => {
     await tx.update(teams).set({ archived: true }).where(eq(teams.id, teamId));

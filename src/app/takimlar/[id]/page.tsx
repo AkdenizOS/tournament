@@ -8,6 +8,7 @@ import { Empty, PageHead, PlayerCard, mainChampion } from "@/components/ui";
 import { getDb } from "@/db";
 import { getPerson, getTeam, incomingTeamRequests, sentTeamRequests } from "@/db/queries";
 import { STATUSES, label } from "@/domain/options";
+import { placeName } from "@/domain/tournament";
 import { getUser } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Takım" };
@@ -23,7 +24,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     {incoming.length > 0 && <div style={{ marginBottom: 48 }}><TeamRequests items={incoming} /></div>}
     {!team.archived && <section><h2 style={{ marginBottom: 20 }}>Kadro</h2>{user ? <div className="players">{team.members.map((m) => <PlayerCard key={m.id} name={m.name} riot={m.riot} profile={m.profile && { ...m.profile, lookingForTeam: false }} note={m.id === team.captainId ? "Kaptan" : undefined} href={m.profile?.visible ? `/oyuncular/${m.id}` : undefined} />)}</div>
       : <Empty title="Kadroyu üyeler görür"><Link href="/giris">Giriş yap</Link>.</Empty>}</section>}
-    <div className="section split"><section><h2 style={{ marginBottom: 12 }}>Turnuvalar</h2>{team.history.length ? <ul className="list">{team.history.map((h) => <li key={h.id}><Link href={`/turnuvalar/${h.id}`}>{h.name}</Link><span>{h.placement ? <>{h.placement}. sıra, <b className="pts">{h.points}</b> puan</> : label(STATUSES, h.status)}</span></li>)}</ul> : <p>Henüz bir turnuvaya girmedi. <Link href="/turnuvalar">Turnuvalar</Link></p>}</section>
+    <div className="section split"><section><h2 style={{ marginBottom: 12 }}>Turnuvalar</h2>{team.history.length ? <ul className="list">{team.history.map((h) => <li key={h.id}><Link href={`/turnuvalar/${h.id}`}>{h.name}</Link><span>{h.placement ? placeName(h.placement) : label(STATUSES, h.status)}</span></li>)}</ul> : <p>Henüz bir turnuvaya girmedi. <Link href="/turnuvalar">Turnuvalar</Link></p>}</section>
       <aside className="stack">{captain && <section className="panel"><h2>Takımı yönet</h2>
         {others.length > 0 && <details><summary>Kadroyu düzenle</summary><ActionForm action={teamAction} hidden={hidden} confirm="Bu değişiklik hemen uygulanır. Devam edilsin mi?"><label>Oyuncu<select name="memberId">{others.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label><div className="row"><button className="button" name="do" value="transfer">Kaptan yap</button><button className="button danger" name="do" value="remove">Takımdan çıkar</button></div></ActionForm></details>}
         <ActionForm action={teamAction} hidden={{ ...hidden, do: "archive" }} submit="Takımı kapat" tone="danger" confirm="Takım kalıcı olarak kapatılsın mı?" /></section>}
