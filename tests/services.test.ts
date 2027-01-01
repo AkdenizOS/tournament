@@ -7,10 +7,10 @@ import { fakeClient } from "./fake-riot";
 import { authorizeUrl, identify } from "@/riot/rso";
 import { syncStats } from "@/services/stats";
 import { UserError } from "@/lib/errors";
-import { deleteMember, limit, saveProfile, saveShowcase, setAvailability } from "@/services/members";
+import { deleteMember, limit, saveProfile, saveRoles, saveShowcase, setAvailability } from "@/services/members";
 import { answerRequest, createPost, requestJoin } from "@/services/posts";
 import { connect, linkVerified, unlink, verifyLink } from "@/services/riot-link";
-import { answerTeamRequest, archiveTeam, createTeam, removeMember, requestTeam, transferCaptain } from "@/services/teams";
+import { answerTeamRequest, archiveTeam, createTeam, removeMember, requestTeam, setTeamRole, transferCaptain } from "@/services/teams";
 import * as T from "@/services/tournaments";
 
 let db: Db, close: () => Promise<void>, n = 0;
@@ -139,6 +139,30 @@ describe("istatistikler", () => {
   });
 });
 
+it("rol tercihinde aynı rol iki kez durmaz, fark etmez diyenin ikinci tercihi olmaz", async () => {
+  const a = await person(), row = async () => (await db.select().from(profiles).where(eq(profiles.userId, a)))[0];
+  await saveRoles(db, a, { primaryRole: "jungle", secondaryRole: "mid" });
+  expect(await row()).toMatchObject({ primaryRole: "jungle", secondaryRole: "mid" });
+  await saveRoles(db, a, { primaryRole: "mid", secondaryRole: "mid" });
+  expect(await row()).toMatchObject({ primaryRole: "mid", secondaryRole: "fill" });
+  await saveRoles(db, a, { primaryRole: "fill", secondaryRole: "top" });
+  expect(await row()).toMatchObject({ primaryRole: "fill", secondaryRole: "fill" });
+});
+it("takım rolü tam kadroda seçilir, dolu rolde oyuncular yer değiştirir", async () => {
+  const s = await squad(), roles = async () => new Map((await db.select().from(teamMembers).where(eq(teamMembers.teamId, s.teamId))).map((m) => [m.userId, m.role]));
+  await setTeamRole(db, s.captain, s.teamId, s.captain, "mid");
+  const first = await roles(), rival = s.ids.find((id) => first.get(id) === "top")!;
+  expect([...first.values()].sort()).toEqual(["adc", "jungle", "mid", "support", "top"]);
+  await setTeamRole(db, s.captain, s.teamId, s.captain, "top");
+  const second = await roles();
+  expect([second.get(s.captain), second.get(rival)]).toEqual(["top", "mid"]);
+  const [x, y] = s.ids.filter((id) => id !== s.captain);
+  await expect(setTeamRole(db, x!, s.teamId, y!, "adc")).rejects.toThrow("kaptanı");
+  await expect(setTeamRole(db, await person(), s.teamId, x!, "adc")).rejects.toThrow("kaptanı");
+  await expect(setTeamRole(db, s.captain, s.teamId, x!, "fill")).rejects.toThrow("rol seç");
+  await removeMember(db, s.captain, s.teamId, y!);
+  await expect(setTeamRole(db, x!, s.teamId, x!, "adc")).rejects.toThrow("beş kişi");
+});
 it("takım aradığını açan üye listede görünür; kapatınca tanıtımı ve rolleri durur", async () => {
   const a = await person(), row = async () => (await db.select().from(profiles).where(eq(profiles.userId, a)))[0];
   await setAvailability(db, a, "lookingForTeam", true);

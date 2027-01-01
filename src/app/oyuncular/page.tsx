@@ -1,12 +1,13 @@
 /* eslint-disable @next/next/no-img-element */
 import type { Metadata } from "next";
 import Link from "next/link";
-import { setAvailability } from "@/actions";
+import { saveRoles, setAvailability } from "@/actions";
 import { ActionForm } from "@/components/action-form";
 import { Chips, FilterSelect } from "@/components/filters";
 import { RoleIcon } from "@/components/icons";
 import { Pending } from "@/components/motion";
-import { PageHead, PlayerCard, Rank, Roles, TopChampions, mainChampion, playerRoles } from "@/components/ui";
+import { RoleSlots } from "@/components/role-slots";
+import { PageHead, PlayerCard, Rank, TopChampions, mainChampion } from "@/components/ui";
 import { getDb } from "@/db";
 import { getPerson, listPlayers } from "@/db/queries";
 import { LANES } from "@/domain/lineup";
@@ -32,8 +33,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   };
   return <><PageHead title="Oyuncular" art={{ id: "Ashe" }}>Aradığın rolün flamasına dokun, takım arkadaşını bul.</PageHead><div className="wrap lobby-page players-page">
     {me?.riot ? <section className="me-card" data-tier={me.riot.solo?.tier.toLowerCase()} aria-label="Senin kartın">{champion && <img src={wideArt(champion.id, champion.skin)} alt="" />}
-        <div className="me-who"><h2>{me.name}</h2><p className="riot-id">{me.riot.gameName}<span>#{me.riot.tagLine}</span></p><div className="row"><Rank riot={me.riot} /><Roles roles={playerRoles(me.profile)} /><TopChampions riot={me.riot} /></div>
-          <div className="row"><Link href={`/oyuncular/${user.id}`} className="button compact">Profilimi gör</Link><Link href="/profil" className="link">Düzenle</Link></div></div>
+        <div className="me-who"><h2>{me.name}</h2><p className="riot-id">{me.riot.gameName}<span>#{me.riot.tagLine}</span></p><div className="row"><Rank riot={me.riot} /><TopChampions riot={me.riot} /></div>
+          <div className="row"><RoleSlots value={[me.profile?.primaryRole ?? "fill", me.profile?.secondaryRole ?? "fill"]} action={saveRoles} /><Link href={`/oyuncular/${user.id}`} className="button compact">Profilimi gör</Link><Link href="/profil" className="link">Düzenle</Link></div></div>
         <div className="me-state"><Switch name="lookingForTeam" on={!!me.profile?.lookingForTeam} title="Takım arıyorum" text={me.profile?.lookingForTeam ? "Kartın listenin başında." : "Açınca kartın listenin başına geçer."} />
           <Switch name="visible" on={!!me.profile?.visible} title="Kartım görünsün" text={me.profile?.visible ? "Üyeler seni listede görüyor." : "Şu an seni kimse göremiyor."} /></div></section>
       : <div className="empty"><strong>Senin kartın henüz yok</strong><p><Link href="/profil">LoL hesabını bağla</Link>, diğer üyeler seni de burada bulsun.</p></div>}

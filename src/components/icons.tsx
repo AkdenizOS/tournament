@@ -5,7 +5,8 @@ const LANES: Record<string, React.ReactNode> = {
   mid: <><path opacity=".35" d="M3 3h10l-3 3H6v4l-3 3zM21 21H11l3-3h4v-4l3-3z" /><path d="M17 3h4v4L7 21H3v-4z" /></>,
   adc: <><path opacity=".35" d="M3 17V3h14l-3 3H6v8z" /><path d="M21 21H6l3.500-3.500h8v-8L21 6z" /><path opacity=".35" d="M10 10h4v4h-4z" /></>,
   support: <path d="M12 8l3-4H9zM10.500 10 7 7H1l2.500 3.500L7 11l-1.500 3L9 15zM13.500 10 17 7h6l-2.500 3.500L17 11l1.500 3L15 15zM12 10l2.500 8L12 21l-2.500-3z" />,
-  fill: <path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" />,
+  fill: <path d="M10.3 2h3.4l-.5 6.300 5.200-3.600 1.700 2.900-5.700 2.700 5.700 2.700-1.700 2.900-5.200-3.600.5 6.300h-3.4l.5-6.300-5.200 3.600-1.700-2.900L9.600 10.300 3.900 7.600l1.700-2.900 5.200 3.600z" transform="translate(0 1.700)" />,
+  star: <path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" />,
 };
 const svg = { viewBox: "0 0 24 24", "aria-hidden": true, className: "icon" } as const;
 export const RoleIcon = ({ role }: { role: string }) => <svg {...svg} fill="currentColor">{LANES[role] ?? LANES.fill}</svg>;

@@ -38,6 +38,10 @@ it("kadro önce ana role, sonra ikinci role, sonra boş yere yerleşir", () => {
   const ids = (list: ReturnType<typeof p>[]) => Object.fromEntries(Object.entries(lineup(list)).map(([k, v]) => [k, v?.id ?? null]));
   expect(ids([])).toEqual({ top: null, jungle: null, mid: null, adc: null, support: null });
   expect(ids([p("a", "mid", "top"), p("b", "mid", "top"), p("c", "top"), p("d", "fill")])).toEqual({ top: "c", jungle: "b", mid: "a", adc: "d", support: null });
+  // Takımda seçilen roller yalnızca kadro tamken geçerli.
+  const fixed = ["support", "adc", "mid", "jungle", "top"].map((role, i) => ({ ...p(`p${i}`, "mid"), fixed: role }));
+  expect(ids(fixed)).toEqual({ top: "p4", jungle: "p3", mid: "p2", adc: "p1", support: "p0" });
+  expect(ids(fixed.slice(0, 4)).mid).toBe("p0");
   expect(Object.values(ids(Array.from({ length: 7 }, (_, i) => p(`p${i}`, "adc"))))).not.toContain(null);
 });
 

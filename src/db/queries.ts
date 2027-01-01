@@ -65,12 +65,12 @@ export async function listTeams(db: Db) {
   return db.select({ id: teams.id, name: teams.name, tag: teams.tag, members: count(teamMembers.userId) }).from(teams)
     .leftJoin(teamMembers, eq(teamMembers.teamId, teams.id)).where(eq(teams.archived, false)).groupBy(teams.id).orderBy(asc(teams.name));
 }
-/** Takım listesindeki kadrolar: kaptan önde, vitrinindeki şampiyonla. Yalnızca üyelere gösterilir. */
+/** Takım listesindeki kadrolar, vitrindeki şampiyonla. Sıra getTeam ile aynı: roller her sayfada aynı çıkar. Yalnızca üyelere gösterilir. */
 export async function teamFaces(db: Db) {
   const rows = await db.select({ teamId: teamMembers.teamId, id: user.id, name: user.name, captain: sql<boolean>`${teams.captainId} = ${user.id}`, top: sql<number | null>`case when ${riotAccounts.userId} is null then null else coalesce(${profiles.showcaseChampion}, (${riotAccounts.masteries}->0->>'championId')::int) end`,
-    skin: sql<number>`case when ${profiles.showcaseChampion} is null then 0 else ${profiles.showcaseSkin} end`, primary: sql<string>`coalesce(${profiles.primaryRole}, 'fill')`, secondary: sql<string>`coalesce(${profiles.secondaryRole}, 'fill')` })
+    skin: sql<number>`case when ${profiles.showcaseChampion} is null then 0 else ${profiles.showcaseSkin} end`, primary: sql<string>`coalesce(${profiles.primaryRole}, 'fill')`, secondary: sql<string>`coalesce(${profiles.secondaryRole}, 'fill')`, fixed: teamMembers.role })
     .from(teamMembers).innerJoin(teams, and(eq(teams.id, teamMembers.teamId), eq(teams.archived, false))).innerJoin(user, eq(user.id, teamMembers.userId))
-    .leftJoin(riotAccounts, eq(riotAccounts.userId, user.id)).leftJoin(profiles, eq(profiles.userId, user.id)).orderBy(desc(sql`${teams.captainId} = ${user.id}`), asc(teamMembers.joinedAt));
+    .leftJoin(riotAccounts, eq(riotAccounts.userId, user.id)).leftJoin(profiles, eq(profiles.userId, user.id)).orderBy(asc(teamMembers.joinedAt), asc(user.id));
   return Map.groupBy(rows, (r) => r.teamId);
 }
 export async function myTeams(db: Db, userId: string) {
@@ -99,8 +99,8 @@ export async function getTeam(db: Db, id: string) {
   const [team] = await db.select().from(teams).where(eq(teams.id, id));
   if (!team) return null;
   const [members, history] = await Promise.all([
-    db.select(person).from(teamMembers).innerJoin(user, eq(user.id, teamMembers.userId)).leftJoin(riotAccounts, eq(riotAccounts.userId, user.id))
-      .leftJoin(profiles, eq(profiles.userId, user.id)).where(eq(teamMembers.teamId, id)).orderBy(asc(teamMembers.joinedAt)),
+    db.select({ ...person, fixed: teamMembers.role }).from(teamMembers).innerJoin(user, eq(user.id, teamMembers.userId)).leftJoin(riotAccounts, eq(riotAccounts.userId, user.id))
+      .leftJoin(profiles, eq(profiles.userId, user.id)).where(eq(teamMembers.teamId, id)).orderBy(asc(teamMembers.joinedAt), asc(user.id)),
     db.select({ id: tournaments.id, name: tournaments.name, status: tournaments.status, placement: entries.placement })
       .from(entries).innerJoin(tournaments, eq(tournaments.id, entries.tournamentId)).where(eq(entries.teamId, id)).orderBy(desc(tournaments.startsAt)),
   ]);

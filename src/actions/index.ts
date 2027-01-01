@@ -82,6 +82,15 @@ export async function saveProfile(_: FormState, form: FormData) {
     return "Profilin kaydedildi.";
   });
 }
+export async function saveRoles(_: FormState, form: FormData) {
+  return run(async (db, user) => {
+    await members.saveRoles(db, user.id, parse(members.profileInput.pick({ primaryRole: true, secondaryRole: true }), { primaryRole: text(form, "primaryRole"), secondaryRole: text(form, "secondaryRole") }));
+    return "";
+  });
+}
+export async function setTeamRole(_: FormState, form: FormData) {
+  return run(async (db, user) => { await teams.setTeamRole(db, user.id, text(form, "teamId"), text(form, "memberId"), text(form, "role")); return ""; });
+}
 export async function setAvailability(_: FormState, form: FormData) {
   const field = text(form, "field");
   return run(async (db, user) => {

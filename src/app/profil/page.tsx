@@ -6,12 +6,11 @@ import Link from "next/link";
 import { deleteAccount, refreshRiot, saveProfile, signOut, connectRiot, unlinkRiot } from "@/actions";
 import { ActionForm } from "@/components/action-form";
 import { IconWatch } from "@/components/icon-watch";
-import { RoleIcon } from "@/components/icons";
+import { RoleSlots } from "@/components/role-slots";
 import { PageHead, PlayerCard, mainChampion, when } from "@/components/ui";
 import { getDb } from "@/db";
 import { getPerson } from "@/db/queries";
 import { riotChallenges } from "@/db/schema";
-import { ROLES } from "@/domain/options";
 import { requireUser } from "@/lib/auth";
 import { iconUrl, riotAssets } from "@/riot/assets";
 import { getRiotClient } from "@/riot/client";
@@ -23,9 +22,6 @@ export const metadata: Metadata = { title: "Profilim" };
 async function riotResult() {
   try { return JSON.parse((await cookies()).get("riot_sonuc")?.value ?? "null") as { ok: boolean; message: string } | null; } catch { return null; }
 }
-const RolePicker = ({ name, title, value }: { name: string; title: string; value: string }) =>
-  <fieldset><legend>{title}</legend><div className="role-pick">{Object.entries(ROLES).map(([key, text]) =>
-    <label key={key}><input type="radio" name={name} value={key} defaultChecked={key === value} /><RoleIcon role={key} />{text}</label>)}</div></fieldset>;
 
 function RiotIdForm({ value }: { value?: string }) {
   return <ActionForm action={connectRiot} submit="Bağla" className="form id-form">
@@ -65,8 +61,7 @@ export default async function Page() {
             <div className="row"><ActionForm action={refreshRiot} submit="Bilgileri yenile" tone="plain" className="inline" /><ActionForm action={unlinkRiot} submit="Bağlantıyı kaldır" tone="danger" className="inline" confirm="Riot bağlantın kaldırılsın mı?" /></div>
             <p className="small muted">Son bilgi: {when(riot.refreshedAt)}</p></aside>
           <div><ActionForm action={saveProfile} submit="Kaydet">
-            <RolePicker name="primaryRole" title="Ana rolün" value={profile?.primaryRole ?? "fill"} />
-            <RolePicker name="secondaryRole" title="İkinci rolün" value={profile?.secondaryRole ?? "fill"} />
+            <fieldset><legend>Rollerin</legend><p className="hint">Soldaki ilk tercihin, sağdaki ikinci. Değiştirmek için dokun.</p><RoleSlots value={[profile?.primaryRole ?? "fill", profile?.secondaryRole ?? "fill"]} /></fieldset>
             <label>Kendini tanıt<textarea name="bio" maxLength={280} defaultValue={profile?.bio} placeholder="Örn. Akşamları Esnek oynuyorum." /></label>
             <div><label className="check"><input type="checkbox" name="visible" defaultChecked={profile?.visible ?? false} />Oyuncular sayfasında kartım görünsün</label>
               <label className="check"><input type="checkbox" name="lookingForTeam" defaultChecked={profile?.lookingForTeam ?? false} />Takım arıyorum</label></div>

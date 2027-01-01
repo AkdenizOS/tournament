@@ -1,7 +1,8 @@
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
-import { entries, posts, riotAccounts, teamMembers, teamRequests, teams, tournaments } from "@/db/schema";
+import { entries, posts, profiles, riotAccounts, teamMembers, teamRequests, teams, tournaments } from "@/db/schema";
+import { LANES, type Lane, lineup } from "@/domain/lineup";
 import { UserError } from "@/lib/errors";
 
 export const MAX_MEMBERS = 10;
@@ -81,6 +82,25 @@ export async function removeMember(db: Db, actorId: string, teamId: string, memb
   if (memberId === team.captainId) throw new UserError("Kaptan ayrılamaz. Önce kaptanlığı devret.");
   if (actorId !== memberId && actorId !== team.captainId) throw new UserError("Bu işlemi yalnızca takım kaptanı yapabilir.");
   await db.delete(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, memberId)));
+}
+
+/** Tam kadroda herkesin tek rolü olur. Dolu bir rol seçilirse iki oyuncu yer değiştirir. */
+export async function setTeamRole(db: Db, actorId: string, teamId: string, memberId: string, role: string) {
+  if (!LANES.includes(role as Lane)) throw new UserError("Bir rol seç.");
+  await db.transaction(async (tx) => {
+    const [team] = await tx.select().from(teams).where(and(eq(teams.id, teamId), eq(teams.archived, false))).for("update");
+    if (!team) throw new UserError("Takım bulunamadı.");
+    const rows = await tx.select({ id: teamMembers.userId, fixed: teamMembers.role, primary: profiles.primaryRole, secondary: profiles.secondaryRole }).from(teamMembers)
+      .leftJoin(profiles, eq(profiles.userId, teamMembers.userId)).where(eq(teamMembers.teamId, teamId)).orderBy(asc(teamMembers.joinedAt), asc(teamMembers.userId));
+    if (!rows.some((m) => m.id === memberId)) throw new UserError("Bu oyuncu takımda değil.");
+    if (actorId !== memberId && actorId !== team.captainId) throw new UserError("Başkasının rolünü yalnızca takım kaptanı değiştirir.");
+    if (rows.length < LANES.length) throw new UserError("Takım rolleri kadro beş kişi olunca belli olur.");
+    const people = rows.map((m) => ({ ...m, primary: m.primary ?? "fill", secondary: m.secondary ?? "fill" })), slots = lineup(people);
+    const mine = LANES.find((l) => slots[l]?.id === memberId), holder = slots[role as Lane];
+    if (mine) slots[mine] = holder;
+    slots[role as Lane] = people.find((m) => m.id === memberId)!;
+    for (const m of rows) await tx.update(teamMembers).set({ role: LANES.find((l) => slots[l]?.id === m.id) ?? null }).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, m.id)));
+  });
 }
 
 export async function transferCaptain(db: Db, actorId: string, teamId: string, memberId: string) {

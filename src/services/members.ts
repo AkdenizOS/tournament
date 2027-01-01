@@ -14,7 +14,14 @@ export const profileInput = z.object({
   visible: z.boolean(),
   lookingForTeam: z.boolean(),
 });
-export async function saveProfile(db: Db, userId: string, input: z.infer<typeof profileInput>) {
+/** "Fark etmez" diyenin ikinci tercihi olmaz; aynı rol iki kez seçilmez. */
+const rolePair = (primaryRole: string, secondaryRole: string) => ({ primaryRole, secondaryRole: primaryRole === "fill" || primaryRole === secondaryRole ? "fill" : secondaryRole });
+export async function saveRoles(db: Db, userId: string, input: Pick<z.infer<typeof profileInput>, "primaryRole" | "secondaryRole">) {
+  const set = rolePair(input.primaryRole, input.secondaryRole);
+  await db.insert(profiles).values({ userId, ...set }).onConflictDoUpdate({ target: profiles.userId, set });
+}
+export async function saveProfile(db: Db, userId: string, data: z.infer<typeof profileInput>) {
+  const input = { ...data, ...rolePair(data.primaryRole, data.secondaryRole) };
   await db.insert(profiles).values({ userId, ...input }).onConflictDoUpdate({ target: profiles.userId, set: input });
 }
 

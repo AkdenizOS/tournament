@@ -28,8 +28,8 @@ export default async function Home() {
   // Bağlı üye: ilk takımının kadrosu, takımı yoksa kendisi ve dört boş yer.
   const mine = me?.riot && user ? (await myTeams(db, user.id))[0] : undefined, team = mine ? await getTeam(db, mine.id) : null;
   const people = team?.members ?? (me?.riot ? [me] : []);
-  const ordered = [...people].sort((x, y) => Number(y.id === user?.id) - Number(x.id === user?.id));
-  const slots = lineup(ordered.map((p) => ({ ...p, primary: p.profile?.primaryRole ?? "fill", secondary: p.profile?.secondaryRole ?? "fill" })));
+  const ordered = people.length >= LANES.length ? people : [...people].sort((x, y) => Number(y.id === user?.id) - Number(x.id === user?.id));
+  const slots = lineup(ordered.map((p) => ({ ...p, primary: p.profile?.primaryRole ?? "fill", secondary: p.profile?.secondaryRole ?? "fill", fixed: team?.members.find((m) => m.id === p.id)?.fixed })));
   const arts = new Map(await Promise.all(people.map(async (p) => [p.id, await mainChampion(p.riot, p.profile)] as const)));
   const captain = team?.captainId === user?.id, openHref = !user ? "/giris" : !me?.riot ? "/profil" : captain ? `/ilanlar?takim=${team!.id}#ilan-ac` : team ? `/takimlar/${team.id}` : "/takimlar";
   const copy = team ? { title: team.name, text: LANES.some((l) => !slots[l]) ? captain ? "Boş role dokun, takımına oyuncu ara." : "Boş roller var. Kaptanın ilan açınca yeni oyuncular gelir." : "Kadro tamam, turnuvaya girebilirsin." }
@@ -50,7 +50,7 @@ export default async function Home() {
         const p = slots[lane], champion = p && arts.get(p.id), sample = people.length ? null : SHOWCASE[lane], you = !people.length && !sample;
         if (p) return <div key={lane} className={p.id === user?.id ? "slot you" : "slot"} data-tilt=""><div className="slot-in">{champion ? <img src={cardArt(champion.id, champion.skin)} alt="" width={308} height={560} /> : null}<span className="slot-label"><RoleIcon role={lane} />{p.name}<small>{champion?.name ?? (p.riot ? ROLES[lane] : "LoL hesabı bağlı değil")}</small></span></div></div>;
         if (sample) return <div key={lane} className="slot" data-tilt=""><div className="slot-in"><img src={cardArt(sample)} alt="" width={308} height={560} /><span className="slot-label"><RoleIcon role={lane} />{ROLES[lane]}</span></div></div>;
-        return <Link key={lane} href={openHref} className={you ? "slot open seat" : "slot open"} data-tilt=""><span className="slot-in"><RoleIcon role={you ? "fill" : lane} /><span className="slot-label">{you ? "Sen" : ROLES[lane]}<span>{you ? "Yerini al" : "Boş"}</span></span></span></Link>;
+        return <Link key={lane} href={openHref} className={you ? "slot open seat" : "slot open"} data-tilt=""><span className="slot-in"><RoleIcon role={you ? "star" : lane} /><span className="slot-label">{you ? "Sen" : ROLES[lane]}<span>{you ? "Yerini al" : "Boş"}</span></span></span></Link>;
       })}</div>
     </div></section>
     <div className="wrap">

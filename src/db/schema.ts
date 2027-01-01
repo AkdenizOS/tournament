@@ -158,6 +158,8 @@ export const teamMembers = pgTable("team_members", {
   teamId: text("team_id").notNull().references(() => teams.id, { onDelete: "cascade" }),
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   joinedAt: at("joined_at").notNull().defaultNow(),
+  /** Kadro beşe ulaşınca takımda oynadığı tek rol. Boşsa tercihlerinden çıkar. */
+  role: text("role"),
 }, (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index().on(t.userId)]);
 /** Kabul edilen istek silinir, üye team_members'a geçer. */
 export const teamRequests = pgTable("team_requests", {

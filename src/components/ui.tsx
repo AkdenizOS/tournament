@@ -42,8 +42,9 @@ export async function TopChampions({ riot }: { riot: Riot }) {
   return top.length ? <span className="top-champions" role="img" aria-label={`En çok oynadığı: ${top.map((c) => c.name).join(", ")}`}>{top.map((c) => <i key={c.id} title={c.name} style={spriteStyle(version, c.sprite)} />)}</span> : null;
 }
 /** Yükleme ekranı kartı: üyenin en çok oynadığı şampiyon, derecesi ve rolleri. */
-export async function PlayerCard({ name, riot, profile, href, note }: { name: string; riot: Riot | null; profile?: Profile | null; href?: string; note?: string }) {
-  const champion = await mainChampion(riot, profile), roles = playerRoles(profile);
+/** lane: tam kadroda oynadığı tek rol; verilmezse iki tercihi görünür. */
+export async function PlayerCard({ name, riot, profile, href, note, lane }: { lane?: string; name: string; riot: Riot | null; profile?: Profile | null; href?: string; note?: string }) {
+  const champion = await mainChampion(riot, profile), roles = lane ? [lane] : playerRoles(profile);
   const body = <span className="player-in">
     {champion ? <Morph name={href && `kart${href}`}><img src={cardArt(champion.id, champion.skin)} alt="" width={308} height={560} loading="lazy" /></Morph> : <RoleIcon role={roles[0]!} />}
     {(note || profile?.lookingForTeam) && <span className={note ? "lft lead" : "lft"}>{note ?? "Takım arıyor"}</span>}
