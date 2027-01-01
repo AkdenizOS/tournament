@@ -117,7 +117,7 @@ export async function getTournament(db: Db, id: string) {
   if (!t) return null;
   const [caster, entryRows, players, matchRows] = await Promise.all([
     t.casterId ? db.select({ name: user.name }).from(user).where(eq(user.id, t.casterId)).then((r) => r[0]?.name ?? null) : null,
-    db.select({ id: entries.id, seed: entries.seed, placement: entries.placement, teamId: teams.id, name: teams.name, tag: teams.tag, captainId: teams.captainId })
+    db.select({ id: entries.id, seed: entries.seed, placement: entries.placement, withdrawn: entries.withdrawn, teamId: teams.id, name: teams.name, tag: teams.tag, captainId: teams.captainId })
       .from(entries).innerJoin(teams, eq(teams.id, entries.teamId)).where(eq(entries.tournamentId, id)).orderBy(asc(entries.seed), asc(entries.createdAt)),
     db.select({ entryId: entryPlayers.entryId, userId: user.id, name: user.name, gameName: riotAccounts.gameName, tagLine: riotAccounts.tagLine }).from(entryPlayers)
       .leftJoin(user, eq(user.id, entryPlayers.userId)).leftJoin(riotAccounts, eq(riotAccounts.userId, user.id)).where(eq(entryPlayers.tournamentId, id)),

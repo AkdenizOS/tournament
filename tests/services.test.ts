@@ -291,6 +291,93 @@ describe("kayıt", () => {
   });
 });
 
+describe("turnuvayı düzenleme", () => {
+  const edit = { name: "", description: "Yeni açıklama", bestOf: 1, finalBestOf: 5, maxTeams: 12, startsAt: new Date() };
+  const row = async (id: string) => (await db.select().from(tournaments).where(eq(tournaments.id, id)))[0]!;
+  const playRound = async (id: string, round: number) => { for (const m of (await games(id)).filter((x) => x.round === round && x.status === "ready")) await T.resolveMatch(db, admin, m.id, Math.ceil(m.bestOf / 2), 0); };
+  it("sınır kayıtlı takımın altına inmez, yönetici takım ekleyince gerekirse artar", async () => {
+    const { id } = await tournament(5, 5), s = await squad(), name = `Kupa ${++n}`;
+    await expect(T.updateTournament(db, member(s.captain), id, { ...edit, name })).rejects.toThrow("yönetici");
+    await expect(T.updateTournament(db, admin, id, { ...edit, name, maxTeams: 4 })).rejects.toThrow("5 takım kayıtlı");
+    await expect(T.registerTeam(db, member(s.captain), id, s.teamId, s.ids)).rejects.toThrow("Kontenjan");
+    await expect(T.addTeam(db, member(s.captain), id, s.teamId)).rejects.toThrow("yönetici");
+    await T.addTeam(db, admin, id, s.teamId);
+    expect((await row(id)).maxTeams).toBe(6);
+    await expect(T.addTeam(db, admin, id, s.teamId)).rejects.toThrow("hesabı bağlı");
+    await T.updateTournament(db, admin, id, { ...edit, name });
+    expect(await row(id)).toMatchObject({ name, maxTeams: 12, bestOf: 1, finalBestOf: 5 });
+    const other = await tournament(0);
+    await expect(T.updateTournament(db, admin, other.id, { ...edit, name })).rejects.toThrow("Bu adda");
+  });
+  it("maç uzunluğu sürerken yalnızca oynanmamış maçlarda değişir, final ayrı olabilir", async () => {
+    const { id } = await tournament(4);
+    await T.startTournament(db, admin, id);
+    const [first] = (await games(id)).filter((m) => m.round === 1);
+    await T.resolveMatch(db, admin, first!.id, 2, 0);
+    await T.updateTournament(db, admin, id, { ...edit, name: `Kupa ${++n}` });
+    const after = await games(id);
+    expect(after.find((m) => m.id === first!.id)!.bestOf).toBe(3);
+    expect(after.filter((m) => m.round === 1 && m.id !== first!.id).map((m) => m.bestOf)).toEqual([1]);
+    expect(after.find((m) => m.round === 2)!.bestOf).toBe(5);
+    expect((await row(id)).maxTeams).toBe(8);
+  });
+  it("kura maç oynanana kadar geri alınır, çekilen listeden düşer", async () => {
+    const { id } = await tournament(6);
+    await T.startTournament(db, admin, id);
+    const open = (await games(id)).find((m) => m.status === "ready")!;
+    await T.forfeitTeam(db, admin, open.homeId!);
+    await T.reopenRegistration(db, admin, id);
+    expect((await row(id)).status).toBe("registration");
+    expect(await games(id)).toHaveLength(0);
+    const left = await db.select().from(entries).where(eq(entries.tournamentId, id));
+    expect(left.map((e) => e.seed)).toEqual([null, null, null, null, null]);
+    await T.startTournament(db, admin, id);
+    await playRound(id, 1);
+    await expect(T.reopenRegistration(db, admin, id)).rejects.toThrow("Oynanmış maç");
+  });
+  it("çekilen takımın rakibi hükmen geçer, rakip sonradan belli olursa da geçer", async () => {
+    const { id, squads } = await tournament(5);
+    await T.startTournament(db, admin, id);
+    const waiting = (await games(id)).find((m) => m.round === 2 && m.status === "waiting")!, quitter = (waiting.homeId ?? waiting.awayId)!;
+    await expect(T.forfeitTeam(db, member(squads[0]!.captain), quitter)).rejects.toThrow("yönetici");
+    await T.forfeitTeam(db, admin, quitter);
+    expect((await games(id)).find((m) => m.id === waiting.id)!.status).toBe("waiting");
+    await playRound(id, 1);
+    const done = (await games(id)).find((m) => m.id === waiting.id)!;
+    expect(done.status).toBe("confirmed");
+    expect(done.homeScore! > done.awayScore! ? done.awayId : done.homeId).toBe(quitter);
+    await expect(T.forfeitTeam(db, admin, quitter)).rejects.toThrow("zaten elendi");
+    await expect(T.resetMatch(db, admin, done.id)).rejects.toThrow("çekildi");
+    await playRound(id, 2);
+    const final = (await games(id)).find((m) => m.round === 3)!;
+    await T.forfeitTeam(db, admin, final.awayId!);
+    await T.finishTournament(db, admin, id);
+    expect((await db.select().from(entries).where(eq(entries.id, final.homeId!)))[0]!.placement).toBe(1);
+  });
+  it("yanlış sonuç sıfırlanır, kazanan sonraki maçtan çıkar", async () => {
+    const { id } = await tournament(4);
+    await T.startTournament(db, admin, id);
+    await playRound(id, 1);
+    const [first] = (await games(id)).filter((m) => m.round === 1), final = async () => (await games(id)).find((m) => m.round === 2)!;
+    await T.resolveMatch(db, admin, (await final()).id, 2, 0);
+    await expect(T.resetMatch(db, admin, first!.id)).rejects.toThrow("sonraki maçın");
+    await T.resetMatch(db, admin, (await final()).id);
+    await T.resetMatch(db, admin, first!.id);
+    expect((await games(id)).find((m) => m.id === first!.id)).toMatchObject({ status: "ready", homeScore: null });
+    expect(await final()).toMatchObject({ status: "waiting" });
+    expect([(await final()).homeId, (await final()).awayId]).toContain(null);
+  });
+  it.each([4, 5, 7, 9, 13])("%i takımla baştan sona tamamlanır", async (size) => {
+    const { id } = await tournament(size, 32);
+    await T.startTournament(db, admin, id);
+    for (let round = 1; round <= 4; round++) await playRound(id, round);
+    await T.finishTournament(db, admin, id);
+    const places = (await db.select().from(entries).where(eq(entries.tournamentId, id))).map((e) => e.placement);
+    expect(places.filter((p) => p === 1)).toHaveLength(1);
+    expect(places).not.toContain(null);
+  });
+});
+
 describe("turnuva akışı", () => {
   it("8 takım çeyrek final, yarı final ve final oynar", async () => {
     const { id } = await tournament(8);

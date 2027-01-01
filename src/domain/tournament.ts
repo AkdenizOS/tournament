@@ -5,8 +5,8 @@ export const MIN_PLAYERS = 20;
 export const TEAM_SIZE = 5;
 export const MAX_ROSTER = 7;
 export const MIN_TEAMS = MIN_PLAYERS / TEAM_SIZE;
-/** Ağaç boyları: yarı final, çeyrek final veya son 16 ile başlar. */
-export const BRACKET_SIZES = [4, 8, 16] as const;
+/** Takım sınırının tavanı. Sınırın dolması gerekmez; ağaç kayıtlı takım sayısına göre kurulur. */
+export const MAX_TEAMS = 32;
 
 export function validScore(bestOf: number, a: number, b: number) {
   const need = Math.ceil(bestOf / 2);
@@ -46,11 +46,17 @@ export function bracket(seeded: string[]): Slot[] {
   return slots;
 }
 
+/** Bu kadar takımla kura çekilirse ne olur: ilk turun adı ve ilk turu bay geçecek takım sayısı. */
+export function drawPlan(teams: number) {
+  const rounds = Math.ceil(Math.log2(teams));
+  return { start: roundName(rounds, 1), byes: 2 ** rounds - teams };
+}
+
 /** Aynı turda elenenler aynı dereceyi paylaşır: yarı finalde elenen iki takım da 3. */
 export const bracketPlacement = (totalRounds: number, lostInRound: number) => 2 ** (totalRounds - lostInRound) + 1;
 
 export function roundName(totalRounds: number, round: number) {
-  return ["Final", "Yarı final", "Çeyrek final", "Son 16"][totalRounds - round] ?? `${round}. tur`;
+  return ["Final", "Yarı final", "Çeyrek final", "Son 16", "Son 32"][totalRounds - round] ?? `${round}. tur`;
 }
 /** Turnuva sonundaki derecenin adı. */
-export const placeName = (place: number) => place === 1 ? "Şampiyon" : place === 2 ? "Finalist" : place <= 4 ? "Yarı finalist" : place <= 8 ? "Çeyrek finalist" : "Son 16";
+export const placeName = (place: number) => place === 1 ? "Şampiyon" : place === 2 ? "Finalist" : place <= 4 ? "Yarı finalist" : place <= 8 ? "Çeyrek finalist" : place <= 16 ? "Son 16" : "Son 32";

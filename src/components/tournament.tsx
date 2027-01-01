@@ -5,7 +5,7 @@ import { ActionForm } from "./action-form";
 import { inputDate, when } from "./ui";
 
 export type Match = typeof matches.$inferSelect;
-export type Entry = { id: string; name: string; captainId: string | null; players?: { userId: string | null }[] };
+export type Entry = { id: string; name: string; captainId: string | null; withdrawn?: boolean; players?: { userId: string | null }[] };
 type Viewer = { id: string; role: string } | null;
 
 const STATE: Record<Match["status"], string> = { waiting: "Takımlar bekleniyor", ready: "Oynanacak", reported: "Rakip onayı bekliyor", disputed: "İtiraz var", confirmed: "Bitti", bye: "Bay" };
@@ -30,7 +30,7 @@ export function MatchCard({ match, entries, viewer, open, casterId }: CardProps 
   const canAnswer = open && side && match.status === "reported" && match.reportedBy !== side.id;
   const caster = !!viewer && viewer.id === casterId, plays = !!viewer && [home, away].some((t) => t?.players?.some((p) => p.userId === viewer.id));
   const row = (team: Entry | undefined, color: string, own: number | null, other: number | null) =>
-    <div className={`side ${color}${!team ? " tbd" : done && own! < other! ? " lost" : ""}`}><span>{team?.name ?? (match.status === "bye" ? "Bay" : "Belli değil")}</span>{shown && team && <b>{own}</b>}</div>;
+    <div className={`side ${color}${!team ? " tbd" : done && own! < other! ? " lost" : ""}`}><span>{team?.name ?? (match.status === "bye" ? "Bay" : "Belli değil")}{team?.withdrawn && <small className="gone">çekildi</small>}</span>{shown && team && <b>{own}</b>}</div>;
   return (
     <article className={`match ${match.status}${match.live ? " live" : ""}`}>
       {match.live && <p className="live-tag">Canlı yayında</p>}
@@ -47,7 +47,8 @@ export function MatchCard({ match, entries, viewer, open, casterId }: CardProps 
           <ActionForm action={matchAction} hidden={{ matchId: match.id, do: "schedule" }} submit="Maç bilgisini kaydet" tone="plain">
             <label>Saat<input type="datetime-local" name="at" defaultValue={inputDate(match.scheduledAt)} /></label>
             <label>Lobi adı ve şifresi<input name="lobbyCode" maxLength={120} defaultValue={match.lobbyCode} /></label></ActionForm>
-          <ActionForm action={matchAction} hidden={{ matchId: match.id, do: "resolve" }} submit="Kesin sonucu yaz" tone="plain" confirm="Bu sonuç kaptan onayı beklemeden kesinleşir. Devam edilsin mi?"><ScoreFields match={match} home={home.name} away={away.name} /></ActionForm></details>}
+          <ActionForm action={matchAction} hidden={{ matchId: match.id, do: "resolve" }} submit="Kesin sonucu yaz" tone="plain" confirm="Bu sonuç kaptan onayı beklemeden kesinleşir. Devam edilsin mi?"><ScoreFields match={match} home={home.name} away={away.name} /></ActionForm>
+          {shown && !home.withdrawn && !away.withdrawn && <ActionForm action={matchAction} hidden={{ matchId: match.id, do: "reset" }} submit="Sonucu sil" tone="danger" className="inline" confirm="Bu maçın sonucu silinecek ve yeniden oynanacak duruma dönecek. Devam edilsin mi?" />}</details>}
       </div>
     </article>
   );

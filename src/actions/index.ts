@@ -215,11 +215,13 @@ const localDate = (value: string) => {
   const date = new Date(`${value}:00+03:00`);
   return Number.isNaN(date.getTime()) ? undefined : date;
 };
+const tournamentFields = (form: FormData) => parse(tournaments.tournamentInput, {
+  ...Object.fromEntries(["name", "description", "bestOf", "finalBestOf", "maxTeams"].map((k) => [k, text(form, k)])), startsAt: localDate(text(form, "startsAt")),
+});
 export async function createTournament(_: FormState, form: FormData): Promise<FormState> {
   let id = "";
   const result = await run(async (db, user) => {
-    const fields = Object.fromEntries(["name", "description", "bestOf", "maxTeams"].map((k) => [k, text(form, k)]));
-    id = await tournaments.createTournament(db, user, parse(tournaments.tournamentInput, { ...fields, startsAt: localDate(text(form, "startsAt")) }));
+    id = await tournaments.createTournament(db, user, tournamentFields(form));
     return "";
   });
   if (result.error) return result;
@@ -239,6 +241,10 @@ export async function tournamentAction(_: FormState, form: FormData) {
   return run(async (db, user) => {
     switch (text(form, "do")) {
       case "start": await tournaments.startTournament(db, user, id); return "Kura çekildi, eşleşmeler hazır.";
+      case "edit": await tournaments.updateTournament(db, user, id, tournamentFields(form)); return "Değişiklikler kaydedildi.";
+      case "add": await tournaments.addTeam(db, user, id, text(form, "teamId")); return "Takım eklendi.";
+      case "reopen": await tournaments.reopenRegistration(db, user, id); return "Kura geri alındı, kayıt açık.";
+      case "forfeit": await tournaments.forfeitTeam(db, user, text(form, "entryId")); return "Takım çekildi, rakibi tur atlar.";
       case "finish": await tournaments.finishTournament(db, user, id); return "Turnuva tamamlandı.";
       case "broadcast": await tournaments.setBroadcast(db, user, id, text(form, "channel"), text(form, "caster") || null); return "Yayın bilgisi kaydedildi.";
       case "cancel": await tournaments.cancelTournament(db, user, id); return "Turnuva iptal edildi.";
@@ -255,6 +261,7 @@ export async function matchAction(_: FormState, form: FormData) {
       case "agree": await tournaments.answerReport(db, user, id, true); return "Sonuç onaylandı.";
       case "dispute": await tournaments.answerReport(db, user, id, false); return "İtirazın yöneticilere iletildi.";
       case "resolve": await tournaments.resolveMatch(db, user, id, score(form, "home"), score(form, "away")); return "Sonuç kaydedildi.";
+      case "reset": await tournaments.resetMatch(db, user, id); return "Sonuç silindi.";
       case "live": await tournaments.setLive(db, user, id, true); return "Maç yayında görünüyor.";
       case "offline": await tournaments.setLive(db, user, id, false); return "Yayın kapandı.";
       case "schedule": {

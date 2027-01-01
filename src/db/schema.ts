@@ -177,6 +177,8 @@ export const tournaments = pgTable("tournaments", {
   name: text("name").notNull().unique(),
   description: text("description").notNull().default(""),
   bestOf: integer("playoff_best_of").notNull().default(3),
+  /** Boşsa final de öteki maçlar gibi oynanır. */
+  finalBestOf: integer("final_best_of"),
   maxTeams: integer("max_teams").notNull(),
   status: text("status").$type<TournamentStatus>().notNull().default("registration"),
   startsAt: at("starts_at").notNull(),
@@ -192,6 +194,8 @@ export const entries = pgTable("entries", {
   teamId: text("team_id").notNull().references(() => teams.id),
   seed: integer("seed"),
   placement: integer("placement"),
+  /** Turnuva sürerken çekildi: kalan maçlarını rakibi hükmen kazanır. */
+  withdrawn: boolean("withdrawn").notNull().default(false),
   createdAt: createdAt(),
 }, (t) => [unique().on(t.tournamentId, t.teamId)]);
 export const entryPlayers = pgTable("entry_players", {

@@ -2,7 +2,7 @@ import { lineup } from "@/domain/lineup";
 import { packPool } from "@/domain/pool";
 import { summarize } from "@/domain/stats";
 import { describe, expect, it } from "vitest";
-import { bracket, bracketPlacement, placeName, roundName, validScore } from "@/domain/tournament";
+import { bracket, bracketPlacement, drawPlan, placeName, roundName, validScore } from "@/domain/tournament";
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `t${i + 1}`);
 
@@ -53,9 +53,14 @@ describe("eleme ağacı", () => {
     const semis = slots.filter((s) => s.round === 2).flatMap((s) => [s.home, s.away]).filter(Boolean);
     expect(semis.sort()).toEqual(["t1", "t2"]);
   });
-  it.each([4, 5, 8, 11, 16])("%i takımın hepsi tam bir kez yer alır", (n) => {
+  it.each(Array.from({ length: 29 }, (_, i) => i + 4))("%i takımın hepsi tam bir kez yer alır", (n) => {
     const first = bracket(ids(n)).filter((s) => s.round === 1).flatMap((s) => [s.home, s.away]).filter(Boolean);
     expect(first.sort()).toEqual(ids(n).sort());
+  });
+  it("kura özeti takım sayısına uyar", () => {
+    expect([4, 5, 6, 8, 9, 16, 17].map(drawPlan)).toEqual([
+      { start: "Yarı final", byes: 0 }, { start: "Çeyrek final", byes: 3 }, { start: "Çeyrek final", byes: 2 }, { start: "Çeyrek final", byes: 0 },
+      { start: "Son 16", byes: 7 }, { start: "Son 16", byes: 0 }, { start: "Son 32", byes: 15 }]);
   });
   it("dereceler ve tur adları", () => {
     expect([bracketPlacement(3, 3), bracketPlacement(3, 2), bracketPlacement(3, 1)]).toEqual([2, 3, 5]);
